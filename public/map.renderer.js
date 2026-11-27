@@ -807,3 +807,170 @@ async function testColorRoadMatching(points) {
         console.error("色分けテスト失敗:", error);
     }
 }
+
+function openRoadCacheDB() {
+    return new Promise ((resolve, reject) => {
+        const request = indexedDB.open("road-matching-cache", 1);
+
+        request.onupgradeneeded = () => {
+            const db = request.result;
+            if (!db.objectStoreNames.contains("matchedRoutes")) {
+                db.createObjectStore("matchedRoutes");
+            }
+        };
+
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+    });
+}
+
+async function getCachedRoad(key) {
+    const db = await openRoadCacheDB();
+
+    return new Promise((resolve, reject) => {
+        const tx = db.transaction("matchedRoutes", "readonly");
+        const request = tx.objectStore("matchedRoutes").get(key);
+
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+        tx.oncomplete = () => db.close();
+    });
+}
+
+async function saveCachedRoad(key, points) {
+    const db = await openRoadCacheDB();
+
+    return new Promise((resolve, reject) => {
+        const tx = db.transaction("matchedRoutes", "readwrite");
+        tx.objectStore("matchedRoutes").put(points, key);
+
+        tx.oncomplete = () => {
+            db.close();
+            resolve();
+        };
+        tx.onerror = () => reject(tx.error);
+    });
+}
+
+async function testCachedRoadMatching() {
+    const startTime = performance.now();
+
+    if (!appState.map) {
+        console.error("地図が初期化されていません");
+        return;
+    }
+
+    //trackIdのある走行履歴を一つ選ぶ
+    const allPoints = appState.allPoints || [];
+    const first = allPoints.find(p => p.trackId);
+
+    if (!first) {
+        console.error("走行ID付きのGPX履歴がありません");
+        return;
+    }
+
+    const track = allPoints
+        .filter(p => p.trackId === first.trackId)
+        .filter(p => 
+            Number.isFinite(p.lat) && 
+            Number.isFinite(p.lon) && 
+            Number.isFinite(new Date(p.time).getTime())
+        ).sort((a, b) => new Date(a.time) - new Date(b.time));
+
+    //走行開始から連続する最大５０地点だけを使用
+    const selected = [];
+
+    for (const p of track) {
+        if (selected.length >= 50) break;
+
+        if (selected.length > 0) {
+            const prev = selected[selected.length - 1];
+
+            const gap = new Date(p.time) - new Date(prev.time);
+            const distance = getDistanceMeters(prev.lat, prev.lon, p.lat, p.lon);
+
+            if (gap <= 0 || gap > 600000 || distance > 200) {
+                break;
+            }
+        }
+        selected.push(p);
+    }
+
+    if (selected.length < 2) {
+        console.error("連続するGPS地点が不足しています");
+        return;
+    }
+
+    const points = selected.map(p => ({
+        lat: p.lat,
+        lng: p.lon
+    }));
+
+    //座標と走行IDを含めてキャッシュを選別
+    const key = JSON.stringify({
+        version: 1,
+        trackId: first.trackId,
+        points
+    });
+
+    try {
+        let snapped = await getCachedRoad(key);
+        const cacheHit = Array.isArray(snapped);
+
+        if (!cacheHit) {
+            console.log("Roads APIに問い合わせます");
+
+            const response = await fetch("/api/snap-roads", {
+                method: "POST",
+                headers: {"Content-Type": "application/json"},
+                body: JSON.stringify({ points })
+            });
+
+            const data = await response.json();
+
+            if (!response.ok) {
+                throw new Error(data.error || "Roads API error");
+            }
+
+            snapped = data.points || [];
+
+            if (snapped.length < 2) {
+                console.warn("道路形状を取得できませんできた");
+                return;
+            }
+
+            await saveCachedRoad(key, snapped);
+            console.log("道路形状をIndexDBに保存しました");
+        } else {
+            console.log("保存済みの道路形状を再利用しました");
+        }
+
+        //前回の表示を消す
+        if (appState.cachedRoadPolyline) {
+            appState.cachedRoadPolyline.setMap(null);
+        }
+
+        appState.cachedRoadPolyline = new google.maps.Polyline({
+            path: snapped,
+            map: appState.map,
+            strokeColor: "#8b5cf6",
+            strokeOpacity: 1,
+            strokeWeight: 6,
+            zIndex: 30,
+            clickable: false
+        });
+
+        const bounds = new google.maps.LatLngBounds();
+        snapped.forEach(p => bounds.extend(p));
+        appState.map.fitBounds(bounds);
+
+        console.log("============= v4 キャッシュテスト=========");
+        console.log("送信GPS地点数:", points.length);
+        console.log("道路上の地点数:", snapped.length);
+        console.log("キャッシュ使用:", cacheHit);
+        console.log("対処時間:", (performance.now() - startTime).toFixed(1) + "ms");
+    } catch(error) {
+        console.error("キャッシュテスト失敗:", error);
+    }
+
+}
