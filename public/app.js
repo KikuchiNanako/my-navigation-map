@@ -49,6 +49,8 @@ window.appState = {
     gpxProcessed: false,
 
     resetNavigation() {
+        finishCurrentTrack();
+        
         this.navigationActive = false;
         this.currentStepIndex = 0;
         this.steps = [];

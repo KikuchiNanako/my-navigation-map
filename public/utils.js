@@ -146,12 +146,22 @@ function openDB() {
 
 let lastSavePos = null;
 async function savePointToDB(lat, lon, trackId) {
-   if (lastSavePos) {
-      const dist = getDistanceMeters(lat, lon, lastSavePos.lat, lastSavePos.lon);
+   if (!trackId) {
+      console.warn("走行IDがないため保存を中止しました");
+      return;
+   }
+
+   //同じ走行内でのみ５ｍの距離制限を適用
+   if (lastSavePos && lastSavePos.trackId === trackId) {
+      const dist = getDistanceMeters(
+         lat, lon, lastSavePos.lat, lastSavePos.lon
+      );
+
       if (dist < 5) return;
    }
 
    const db = await openDB();
+
    return new Promise((resolve, reject) => {
       const tx = db.transaction(STORE_NAME, "readwrite");
       const store = tx.objectStore(STORE_NAME);
@@ -159,12 +169,16 @@ async function savePointToDB(lat, lon, trackId) {
       store.put({ lat, lon, time: new Date(), trackId });
 
       tx.oncomplete = () => {
-         lastSavePos = { lat, lon };
+         lastSavePos = { lat, lon, trackId };
          resolve();
       };
 
       tx.onerror = () => {
          reject(tx.error);
+      };
+
+      tx.onabort = () => {
+         reject(tx.error || new Error("GPS保存が中断されました"));
       };
    });
 }

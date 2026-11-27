@@ -192,9 +192,21 @@ function updateFineGrainedRouteColor(currentLocation, currentIdx) {
  * 現在のステップ情報をマップとログに表示
  */
 function showCurrentStep() {
-    if (!appState.navigationActive || appState.currentStepIndex >= appState.steps.length) {
-        logMessage("ナビ終了");
-        appState.navigationActive = false;
+    if (!appState.navigationActive) {
+        return;
+    }
+
+    if (appState.currentStepIndex >= appState.steps.length) {
+        logMessage("目的地に到着しました");
+
+        finishCurrentTrack();
+
+        updateNavDisplay("目的地に到着しました", "");
+
+        document.getElementById('routestartButton').style.display = 'none';
+        document.getElementById('startButton').style.display = 'none';
+        document.getElementById('stopButton').style.display = 'none';
+
         return;
     }
     
@@ -355,11 +367,8 @@ function checkStepProgression(currentLocation) {
     }
     
     if (appState.currentStepIndex >= appState.steps.length) {
-        //目的地到着
         if (appState.navigationActive) {
-            logMessage("目的地に到着しました");
-            appState.navigationActive = false;
-            if (appState.watchId !== null) navigator.geolocation.clearWatch(appState.watchId);
+            showCurrentStep();
         }
         return;
     } 

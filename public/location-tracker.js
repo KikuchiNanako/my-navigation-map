@@ -299,6 +299,36 @@ function stopNavigation() {
 }
 
 /**
+ * 走行を完全に終了し、走行IDを解除する
+ */
+function finishCurrentTrack() {
+    const finishedTrackId = appState.currentTrackId;
+
+    //現在地の監視を停止
+    if (appState.watchId !== null) {
+        navigator.geolocation.clearWatch(appState.watchId);
+        appState.watchId = null;
+    }
+
+    //ナビゲーション状態をリセット
+    appState.navigationActive = false;
+    appState.guidancePaused = false;
+    appState.isRerouting = false;
+
+    //走行IDを解除
+    appState.currentTrackId = null;
+
+    //音声案内を停止
+    if ("speechSynthesis" in window) {
+        window.speechSynthesis.cancel();
+    }
+
+    if (finishedTrackId) {
+        logMessage(`走行履歴を終了しました：${finishedTrackId}`);
+    }
+}
+
+/**
  * 位置情報が更新されるたびに実行されるナビゲーションのコアロジック
  * @param {GeolocationPosition} position
  */
