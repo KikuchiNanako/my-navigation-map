@@ -183,14 +183,92 @@ async function savePointToDB(lat, lon, trackId) {
    });
 }
 
+/**
+ * GPS地点の重複判定用キーを生成する
+ */
+function createGPSPointKey(point) {
+   const lat = point.lat;
+   const lon = point.lon;
+   const time = new Date(point.time).getTime();
+
+   if (
+      !Number.isFinite(lat) ||
+      !Number.isFinite(lon) ||
+      !Number.isFinite(time) ||
+      point.time == null ||
+      Math.abs(lat) > 90 ||
+      Math.abs(lon) > 180
+   ) {
+      return null;
+   }
+
+   return JSON.stringify([lat, lon, time]);
+}
+
 async function bulkSavePoints(points) {
    const db = await openDB();
+
+   //既存のGPSデータを取得
+   const existingPoints = await getAllPointsFromDB();
+
+   //登録済みGPS地点のキーを管理
+   const existingKeys = new Set();
+
+   for (const p of existingPoints) {
+      const key = createGPSPointKey(p);
+
+      if (key !== null) {
+         existingKeys.add(key);
+      }
+   }
+
+   //新規登録する地点
+   const newPoints = [];
+
+   let duplicateCount = 0;
+   let invalidCount = 0;
+
+   for (const p of points) {
+      const key = createGPSPointKey(p);
+
+      //無効なGPS地点を除外
+      if (key === null) {
+         invalidCount++;
+         continue;
+      }
+
+      //重複するGPS地点を除外
+      if (existingKeys.has(key)) {
+         duplicateCount++;
+         continue;
+      }
+      
+      //新しい地点だけを追加
+      existingKeys.add(key);
+      newPoints.push(p);
+   }
+
+   console.table({
+      "読み込んだGPS地点数": points.length,
+      "重複地点数": duplicateCount,
+      "無効地点数": invalidCount,
+      "新規保存地点数": newPoints.length
+   });
+
+   logMessage(`重複地点：${duplicateCount}地点`);
+   logMessage(`無効地点：${invalidCount}地点`);
+   logMessage(`新規保存対象：${newPoints.length}地点`);
+
+   if (newPoints.length === 0) {
+      logMessage("新しく保存するGPS地点はありません");
+      return;
+   }
 
    //スマホでも安定するように分割して保存
    const BATCH_SIZE = 200;
 
-   for (let i = 0; i < points.length; i+=BATCH_SIZE) {
-      const batch = points.slice(i, i + BATCH_SIZE);
+   for (let i = 0; i < newPoints.length; i+=BATCH_SIZE) {
+      const batch = newPoints.slice(i, i + BATCH_SIZE);
 
       await new Promise((resolve, reject) => {
          const tx = db.transaction(STORE_NAME, "readwrite");
@@ -215,9 +293,9 @@ async function bulkSavePoints(points) {
          };
       });
 
-      logMessage(`保存中：${Math.min(i + BATCH_SIZE, points.length)} / ${points.length}地点`);
+      logMessage(`保存中：${Math.min(i + BATCH_SIZE, newPoints.length)} / ${newPoints.length}地点`);
    }
-   logMessage(`${points.length}地点のDB保存が完了しました`);
+   logMessage(`${newPoints.length}地点のDB保存が完了しました`);
 }
 
 async function getAllPointsFromDB() {
