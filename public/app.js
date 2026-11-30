@@ -255,3 +255,211 @@ async function processFiles() {
         logMessage(`GPX処理エラー:${error.message}`);
     }
 }
+
+
+// ========================================
+// JSONバックアップからGPSデータを復元
+// ========================================
+
+let isRestoringLocationLogs = false;
+
+async function importLocationLogs() {
+
+    if (isRestoringLocationLogs) {
+        return;
+    }
+
+    const fileInput =
+        document.getElementById("jsonFileInput");
+
+    const restoreButton =
+        document.getElementById("restoreButton");
+
+    const file = fileInput.files[0];
+
+    if (!file) {
+        alert("JSONファイルを選択してください");
+        return;
+    }
+
+    if (
+        appState.navigationActive ||
+        appState.watchId !== null ||
+        appState.currentTrackId !== null
+    ) {
+        alert("走行履歴を終了してから実行してください");
+        return;
+    }
+
+    isRestoringLocationLogs = true;
+    restoreButton.disabled = true;
+
+    let committed = false;
+
+    try {
+
+        // JSONファイルの読み込み
+        const jsonText = await file.text();
+        const points = JSON.parse(jsonText);
+
+        // 復元対象データの検証
+        const validation =
+            validateLocationBackup(points);
+
+        console.table(validation);
+
+        if (validation.invalidCount !== 0) {
+            throw new Error(
+                "無効なGPS地点が含まれています"
+            );
+        }
+
+        // 現在のDBデータを取得
+        const currentPoints =
+            await getAllPointsFromDB();
+
+        // 復元内容の確認
+        const message = [
+            "GPSデータの復元内容",
+            "",
+            `ファイル名：${file.name}`,
+            `現在の地点数：${currentPoints.length}`,
+            `復元後の地点数：${validation.totalCount}`,
+            `重複地点数：${validation.duplicateCount}`,
+            `走行IDなし：${validation.noIdCount}`,
+            `走行ID数：${validation.trackCount}`,
+            "",
+            "現在のGPSデータは置き換えられます。",
+            "",
+            "バックアップを作成しますか？"
+        ].join("\n");
+
+        if (!confirm(message)) {
+            logMessage("復元処理をキャンセルしました");
+            return;
+        }
+
+        // 現在のデータをバックアップ
+        const backupJson =
+            JSON.stringify(currentPoints, null, 2);
+
+        const blob = new Blob(
+            [backupJson],
+            { type: "application/json" }
+        );
+
+        const url = URL.createObjectURL(blob);
+
+        const a = document.createElement("a");
+
+        a.href = url;
+
+        a.download =
+            `gps-before-restore-${Date.now()}.json`;
+
+        document.body.appendChild(a);
+
+        a.click();
+        a.remove();
+
+        setTimeout(() => {
+            URL.revokeObjectURL(url);
+        }, 60000);
+
+        // バックアップ保存の最終確認
+        if (!confirm(
+            "バックアップファイルが実際に保存されたことを確認してください。\n\n" +
+            "確認できた場合のみOKを押してください。\n\n" +
+            "現在のGPSデータを置き換えます。"
+        )) {
+            logMessage("復元処理をキャンセルしました");
+            return;
+        }
+
+        // IndexedDBのデータを置き換える
+        const restoredCount =
+            await replaceLocationLogs(
+                points,
+                currentPoints
+            );
+
+        committed = true;
+
+        // 保存後のデータを読み込む
+        const savedPoints =
+            await getAllPointsFromDB();
+
+        if (
+            JSON.stringify(savedPoints) !==
+            JSON.stringify(points)
+        ) {
+            throw new Error(
+                "保存後のデータが一致しません"
+            );
+        }
+
+        // アプリ内のGPSデータを更新
+        appState.allPoints =
+            savedPoints.map(p => ({ ...p }));
+
+        // 習熟経路を再算出
+        appState.frequentSegments = [];
+        appState.bridgeSegments = [];
+        appState.frequentPoints = [];
+
+        calculateFrequentSegments();
+
+        appState.gpxProcessed = true;
+
+        if (appState.map) {
+            drawMap();
+        }
+
+        logMessage(
+            `GPSデータの復元完了：${restoredCount}地点`
+        );
+
+        console.table({
+            "復元前の地点数": currentPoints.length,
+            "復元後の地点数": savedPoints.length,
+            "通常線分数": appState.frequentSegments.length,
+            "補完線分数": appState.bridgeSegments.length,
+            "習熟円数": appState.frequentPoints.length,
+            "復元結果": "OK"
+        });
+
+        alert(
+            `GPSデータの復元が完了しました。\n` +
+            `${restoredCount}地点`
+        );
+
+        fileInput.value = "";
+
+    } catch (error) {
+
+        console.error("GPS復元エラー:", error);
+
+        logMessage(
+            `GPS復元エラー：${error.message}`
+        );
+
+        if (committed) {
+            alert(
+                "DBの置き換えは完了しましたが、" +
+                "その後の確認または表示更新に失敗しました。\n" +
+                error.message
+            );
+        } else {
+            alert(
+                `GPSデータの復元に失敗しました。\n` +
+                error.message
+            );
+        }
+
+    } finally {
+
+        isRestoringLocationLogs = false;
+        restoreButton.disabled = false;
+
+    }
+}

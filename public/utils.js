@@ -300,11 +300,22 @@ async function bulkSavePoints(points) {
 
 async function getAllPointsFromDB() {
    const db = await openDB();
-   return new Promise((resolve) => {
+   return new Promise((resolve, reject) => {
       const tx = db.transaction(STORE_NAME, "readonly");
       const store = tx.objectStore(STORE_NAME);
       const request = store.getAll();
-      request.onsuccess = () => resolve(request.result);
+
+      tx.oncomplete = () => {
+         resolve(request.result);
+      };
+
+      tx.onerror = () => {
+         reject(tx.error || new Error("DB読み込みエラー"));
+      };
+
+      tx.onabort = () => {
+         reject(tx.error || new Error("DB読み込みが中断されました"));
+      };
    });
 }
 
@@ -386,4 +397,129 @@ async function exportLocationLogs() {
       console.error("バックアップエラー：", error);
       logMessage(`バックアップ失敗: ${error.message}`);
    }
+}
+
+//JSONバックアップの検証
+function validateLocationBackup(points) {
+   if (!Array.isArray(points) || points.length === 0) {
+      throw new Error("有効なGPSデータの配列ではありません");
+   }
+
+   const keys = new Set();
+   const trackIds = new Set();
+   
+   let invalidCount = 0;
+   let duplicateCount = 0;
+   let noIdCount = 0;
+
+   for (const p of points) {
+      if (!p || typeof p !== "object" || Array.isArray(p)) {
+         invalidCount++;
+         continue;
+      }
+
+      const key = createGPSPointKey(p);
+      
+      if (key === null) {
+         invalidCount++;
+         continue;
+      }
+
+      if (keys.has(key)) {
+         duplicateCount++;
+      }
+
+      keys.add(key);
+
+      if (typeof p.trackId === "string" && p.trackId.trim()) {
+         trackIds.add(p.trackId);
+      } else {
+         noIdCount++;
+      }
+   }
+
+   return {
+      totalCount: points.length,
+      invalidCount,
+      duplicateCount,
+      noIdCount,
+      trackCount: trackIds.size,
+      uniqueCount: keys.size
+   };
+}
+
+//GPSデータの置き換え（復元専用）
+async function replaceLocationLogs(points, expectedCurrentPoints) {
+   const validation =  validateLocationBackup(points);
+
+   if (validation.invalidCount !== 0) {
+      throw new Error("無効なGPS地点が含まれています");
+   }
+
+   if (!Array.isArray(expectedCurrentPoints)) {
+      throw new Error("置き換え前の確認データがありません");
+   }
+
+   if (appState.navigationActive || appState.watchId !== null || appState.currentTrackId !== null) {
+      throw new Error("走行履歴を終了してから実行してください");
+   }
+
+   const db = await openDB();
+
+   return new Promise((resolve, reject) => {
+      const tx = db.transaction(STORE_NAME, "readwrite");
+      
+      const store = tx.objectStore(STORE_NAME);
+
+      let failure = null;
+
+      tx.oncomplete = () => {
+         lastSavePos = null;
+         resolve(points.length);
+      };
+
+      tx.onabort = () => {
+         reject(
+            failure || tx.error || new Error("復元処理が中断されました")
+         );
+      };
+
+      //バックアップ後にDBが変更されてないか確認
+      const currentRequest = store.getAll();
+
+      currentRequest.onsuccess = () => {
+         try {
+            const currentPoints = currentRequest.result;
+
+            if ( JSON.stringify(currentPoints) !== JSON.stringify(expectedCurrentPoints)){
+               throw new Error("バックアップ後にDBが変更されました");
+            }
+
+            //現在のデータを削除
+            store.clear();
+
+            //JSON内の全項目を維持して登録
+            for (const p of points) {
+               store.add({ ...p });
+            }
+
+            //同じトランザクション内で保存結果を確認
+            const verifyRequest = store.getAll();
+
+            verifyRequest.onsuccess = () => {
+               try {
+                  if (JSON.stringify(verifyRequest.result) !== JSON.stringify(points)) {
+                     throw new Error("復元後のデータが一致しません");
+                  }
+               } catch(error) {
+                  failure = error;
+                  tx.abort();
+               }
+            };
+         } catch(error) {
+            failure = error;
+            tx.abort();
+         }
+      };
+   })
 }

@@ -26,6 +26,21 @@
             GPSデータをバックアップ
             </button>
 
+            <!-- JSONバックアップの復元エリア-->
+            <hr style="margin: 15px 0;">
+
+            <p style="font-weight: bold;">
+                バックアップからGPSデータを復元
+            </p>
+
+            <input type="file" id="jsonFileInput" accept=".json,application/json">
+            <button onclick="importLocationLogs()" id="restoreButton" class="btn btn-danger" type="button">
+                JSONからGPSデータを復元
+            </button>
+
+            <p style="font-size: 12px; color: #c62828;">
+                現在保存されているGPSデータが置き換えられます
+            </p>
         </div>
 
         <!--検索・ナビ操作エリア -->
