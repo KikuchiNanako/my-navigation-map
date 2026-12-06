@@ -1,13 +1,13 @@
-const { application } = require("express");
-
 //算出済み習熟経路の保存・取得・再利用
 const FAMILIAR_CACHE_CONFIG = Object.freeze({
-    DB__NAME: "familiar-route^cache",
+    DB_NAME: "familiar-route-cache",
     DB_VERSION: 1,
     STORE_NAME: "familiarRoutes",
     CACHE_KEY: "latest",
     ALGORITHM_VERSION: "1.0.0"
 });
+
+let familiarCacheDBPromise = null;
 
 //習熟経路専用DBを開く
 function openFamiliarCacheDB() {
@@ -17,7 +17,7 @@ function openFamiliarCacheDB() {
 
     familiarCacheDBPromise = new Promise((resolve, reject) => {
         const request = indexedDB.open(
-            FAMILIAR_CACHE_CONFIG.DB__NAME,
+            FAMILIAR_CACHE_CONFIG.DB_NAME,
             FAMILIAR_CACHE_CONFIG.DB_VERSION
         );
 
@@ -50,13 +50,13 @@ function openFamiliarCacheDB() {
 }
 
 //GPSデータの更新状態を識別する
-async function createFamiliarSoueceRevision(points) {
+async function createFamiliarSourceRevision(points) {
     if (!Array.isArray(points)) {
         throw new TypeError("GPSデータは配列で指定してください");
     }
 
     //GPSデータ全体から識別用ハッシュを生成
-    const sourceText = JAON.stringify(points);
+    const sourceText = JSON.stringify(points);
 
     const sourceBytes = new TextEncoder().encode(
         sourceText
@@ -67,14 +67,14 @@ async function createFamiliarSoueceRevision(points) {
         sourceBytes
     );
 
-    return Array.from(new Uint8Array(hashBuffer)).map(b => b.toString(16).padStart(2, "0")).json("")
+    return Array.from(new Uint8Array(hashBuffer)).map(b => b.toString(16).padStart(2, "0")).join("")
 }
 
 //保存済み習熟経路を取得する
 async function getFamiliarCache() {
     const db = await openFamiliarCacheDB();
     return new Promise((resolve, reject) => {
-        const tx = db.tracsaction(
+        const tx = db.transaction(
             FAMILIAR_CACHE_CONFIG.STORE_NAME,
             "readonly"
         );
@@ -114,7 +114,7 @@ async function saveFamiliarCache(
         id: FAMILIAR_CACHE_CONFIG.CACHE_KEY,
         algorithmVersion: FAMILIAR_CACHE_CONFIG.ALGORITHM_VERSION,
         calculatedAt,
-        sourcePointCount: appState.appPoints.length,
+        sourcePointCount: appState.allPoints.length,
         sourceRevision,
         frequentSegments: appState.frequentSegments,
         bridgeSegments: appState.bridgeSegments,
@@ -124,7 +124,7 @@ async function saveFamiliarCache(
     const db = await openFamiliarCacheDB();
 
     return new Promise((resolve, reject) => {
-        const tx = db.tracsaction(
+        const tx = db.trasaction(
             FAMILIAR_CACHE_CONFIG.STORE_NAME,
             "readwrite"
         );
@@ -136,7 +136,7 @@ async function saveFamiliarCache(
         store.put(cacheData);
 
         tx.oncomplete = () => {
-            logMassage("習熟経理をキャッシュに保存しました");
+            logMessage("習熟経理をキャッシュに保存しました");
     
             resolve(cacheData);
         };
@@ -154,7 +154,7 @@ async function saveFamiliarCache(
 function isFamiliarCacheValid(
     cache,
     sourceRevision,
-    soursePoints,
+    sourcePoints,
     nowMs =Date.now()
 ) {
     if (!cache) {
@@ -167,7 +167,7 @@ function isFamiliarCacheValid(
     }
 
     //GPSデータの変更を確認
-    if (cache.sourceRevision !== sourceRevision || caceh.soursePointCount !== soursePoints.length) {
+    if (cache.sourceRevision !== sourceRevision || cache.sourcePointCount !== sourcePoints.length) {
         return false;
     }
 
@@ -220,14 +220,14 @@ function isFamiliarCacheValid(
 }
 
 //保存済み習熟経路をappStateに復元
-function restoreFamiliareCache(caceh) {
+function restoreFamiliarCache(cache) {
     appState.frequentSegments = structuredClone(cache.frequentSegments);
 
     appState.bridgeSegments = structuredClone(cache.bridgeSegments);
 
     appState.frequentPoints = structuredClone(cache.frequentPoints);
 
-    logMassage("保存済みの習熟経路を読み込みました");
+    logMessage("保存済みの習熟経路を読み込みました");
 }
 
 // 7. 習熟経路の読み込み・再計算
