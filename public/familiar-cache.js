@@ -124,7 +124,7 @@ async function saveFamiliarCache(
     const db = await openFamiliarCacheDB();
 
     return new Promise((resolve, reject) => {
-        const tx = db.trasaction(
+        const tx = db.transaction(
             FAMILIAR_CACHE_CONFIG.STORE_NAME,
             "readwrite"
         );
