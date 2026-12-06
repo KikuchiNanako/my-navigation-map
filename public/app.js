@@ -174,7 +174,7 @@ window.addEventListener("load", async () => {
             appState.allPoints = allSaveData.map(d => ({ ...d }));
             logMessage(`合計 ${appState.allPoints.length} 地点の過去ログを読み込みました`);
 
-            calculateFrequentSegments();
+            await loadOrCalculateFamiliarRoutes();
 
             logMessage(
                 `[分析直後]通常=${appState.frequentSegments.length}本、` +
@@ -236,7 +236,7 @@ async function processFiles() {
             ...d
         }));
 
-        calculateFrequentSegments();
+        await loadOrCalculateFamiliarRoutes();
 
         logMessage(
             `[分析直後]通常=${appState.frequentSegments.length}本、` +
@@ -407,7 +407,7 @@ async function importLocationLogs() {
         appState.bridgeSegments = [];
         appState.frequentPoints = [];
 
-        calculateFrequentSegments();
+        await loadOrCalculateFamiliarRoutes();
 
         appState.gpxProcessed = true;
 

@@ -4,7 +4,7 @@ const FAMILIAR_CACHE_CONFIG = Object.freeze({
     DB_VERSION: 1,
     STORE_NAME: "familiarRoutes",
     CACHE_KEY: "latest",
-    ALGORITHM_VERSION: "1.0.0"
+    ALGORITHM_VERSION: "1.0.1"
 });
 
 let familiarCacheDBPromise = null;
@@ -136,7 +136,7 @@ async function saveFamiliarCache(
         store.put(cacheData);
 
         tx.oncomplete = () => {
-            logMessage("習熟経理をキャッシュに保存しました");
+            logMessage("習熟経路をキャッシュに保存しました");
     
             resolve(cacheData);
         };
@@ -208,6 +208,15 @@ function isFamiliarCacheValid(
             continue;
         }
 
+        //未来のGPS記録が集計対象になったか確認
+        const wasFuture = timeMs > calculatedMs;
+        const isFuture = timeMs > nowMs;
+
+        if (wasFuture !== isFuture) {
+            return false;
+        }
+
+        //直近1か月の集計対象が変化したか確認
         const wasRecent = timeMs >= oldStartMs && timeMs <= calculatedMs;
 
         const isRecent = timeMs >= newStartMs && timeMs <= nowMs;
