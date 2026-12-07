@@ -771,3 +771,159 @@ async function matchFamiliarPaths(
         }
     };
 }
+
+// ========================================
+// 8. マップマッチングの正式実行処理
+// ========================================
+
+let familiarMatchingRunning = false;
+let familiarMatchingSession = null;
+
+async function startFamiliarMatching() {
+
+    if (familiarMatchingRunning) return;
+
+    const button = document.getElementById(
+        "familiarMatchingButton"
+    );
+
+    if (!appState.map) {
+        alert("地図の読み込みを待ってください");
+        return;
+    }
+
+    if (appState.navigationActive) {
+        alert("ナビを停止してから実行してください");
+        return;
+    }
+
+    familiarMatchingRunning = true;
+
+    if (button) button.disabled = true;
+
+    try {
+
+        const paths = buildFamiliarPaths().paths;
+
+        if (paths.length === 0) {
+            alert("習熟経路がありません");
+            return;
+        }
+
+        //元の経路が変化していないか確認
+        const sourceKey = JSON.stringify(
+            paths.map(path => ({
+                pathId: path.pathId,
+                points: path.points
+            }))
+        );
+
+        //同じページ内では補正結果を再利用
+        if (
+            familiarMatchingSession &&
+            familiarMatchingSession.sourceKey === sourceKey &&
+            Date.now() < familiarMatchingSession.expiresAt
+        ) {
+
+            await drawMap(
+                familiarMatchingSession.results
+            );
+
+            logMessage("補正済み経路を再利用しました");
+
+            return;
+        }
+
+        const requestCount = paths.reduce(
+            (sum, path) =>
+                sum + splitFamiliarMatchingPoints(
+                    path.points
+                ).length,
+            0
+        );
+
+        if (!confirm(
+            `${paths.length}経路を補正します。\n` +
+            `API通信予定：${requestCount}回\n` +
+            "実行しますか？"
+        )) {
+            return;
+        }
+
+        const startedAt = Date.now();
+
+        const result = await matchFamiliarPaths(
+            paths,
+            {
+                maxRequests: requestCount,
+
+                onProgress: progress => {
+
+                    if (button) {
+
+                        button.textContent =
+                            `補正中 ${progress.completed}` +
+                            `/${progress.total}`;
+                    }
+                }
+            }
+        );
+
+        //メモリ上に一時保存
+        const session = {
+            sourceKey,
+            results: result.results,
+            expiresAt:
+                startedAt + 24 * 60 * 60 * 1000
+        };
+
+        familiarMatchingSession = session;
+
+        //24時間後に補正結果を破棄
+        setTimeout(() => {
+
+            if (familiarMatchingSession === session) {
+
+                familiarMatchingSession = null;
+
+                session.results = [];
+
+                drawMap().catch(console.error);
+            }
+
+        }, Math.max(
+            0,
+            session.expiresAt - Date.now()
+        ));
+
+        await drawMap(result.results);
+
+        logMessage(
+            `マップマッチング完了：` +
+            `成功${result.summary.matchedCount}経路、` +
+            `失敗${result.summary.failedCount}経路`
+        );
+
+        console.table(result.summary);
+
+    } catch (error) {
+
+        console.error(error);
+
+        logMessage(
+            `マップマッチングエラー：${error.message}`
+        );
+
+    } finally {
+
+        familiarMatchingRunning = false;
+
+        if (button) {
+
+            button.disabled = false;
+
+            button.textContent =
+                "マップマッチング開始";
+        }
+    }
+}
