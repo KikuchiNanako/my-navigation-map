@@ -253,8 +253,8 @@ function mergeConnectedSegments(segments, threshold = 25) {
     return merged;
 }
 
-//描画したポリラインを管理する配列（クリア用）
-async function drawMap() {
+//習熟経路の描画
+async function drawMap(matchingResults = []) {
     logMessage(
         `[drawMap開始]通常=${appState.frequentSegments.length}本` +
         `補完=${appState.bridgeSegments.length}本`
@@ -262,79 +262,170 @@ async function drawMap() {
 
     const currentMap = appState.map;
 
-
     if (!currentMap) {
-        logMessage("地図インスタンスが未初期化のため、描画を待機します");
-        return;
-    }
-
-    //以前の描画処理が残っていれば中断する
-    appState.frequentDrawVersion = (appState.frequentDrawVersion || 0) + 1;
-    const drawVersion = appState.frequentDrawVersion;
-
-    //既存の赤い線を削除
-    if (appState.frequentPolylines) {
-        appState.frequentPolylines.forEach(polyline => {
-            polyline.setMap(null);
-        });
-    }
-
-    appState.frequentPolylines = [];
-    
-    const segments = getEffectiveFamiliarSegments();
-
-    if (segments.length === 0) {
-        logMessage("描画する習熟区間がありません");
+        logMessage("地図インスタンスが未初期化のため、待機します");
         return;
     }
 
     const startTime = performance.now();
+
+    //以前の描画処理が残ってれば中断
+    appState.frequentDrawVersion = (appState.frequentDrawVersion || 0) + 1;
+
+    const drawVersion = appState.frequentDrawVersion;
+
+    //連続経路を生成
+    const pathResult = buildFamiliarPaths();
+    const paths = pathResult.paths;
+
+    logMessage(`習熟経路の連結完了：${paths.length}経路`);
+
+    //補正結果を整理
+    const matchingMap = new Map();
+
+    if (Array.isArray(matchingResults)) {
+        for (const result of matchingResults) {
+            if (
+                result && 
+                result.matched === true &&
+                Array.isArray(result.inputPoints) &&
+                Array.isArray(result.snappedPoints) &&
+                result.snappedPoints.length >= 2 &&
+                result.snappedPoints.every( isValidFamiliarCoordinate)
+            ) {
+                matchingMap.set(result.pathId, result);
+            }
+        }
+    }
+
+    //既存の習熟経路を削除
+    if (appState.frequentPolylines) {
+        appState.frequentPolylines.forEach(
+            polyline => polyline.setMap(null)
+        );
+    }
+    appState.frequentPolylines = [];
+
+    if (paths.length === 0) {
+        logMessage("描画する習熟経路がありません");
+        return;
+    }
+
+    //描画設定
     const BATCH_SIZE = 150;
 
+    const STOKE_COLOR = "#ff0000";
+    const STOKE_OPACITY = 0.85;
+    const STOKE_WEIGHT = 5;
+
     let drawCount = 0;
+    let matchedDrawCount = 0;
+    let originalDrawCount = 0;
+    let skippedCount = 0;
+    let drawnPointCount = 0;
 
-    logMessage(`習熟区間の描画開始：通常${appState.frequentSegments.length}本、補完${appState.bridgeSegments.length}本`);
-
-    for (let i = 0; i < segments.length; i += BATCH_SIZE) {
-        //別の描画が開始された場合は中断
+    //経路単位で描画
+    for (let i = 0; i < paths.length; i += BATCH_SIZE) {
         if (drawVersion !== appState.frequentDrawVersion) {
             return;
         }
-        const batch = segments.slice(i, i + BATCH_SIZE);
 
-        for (const segment of batch) {
-            if (!segment.start || !segment.end) {
-                continue;
-            }
+        const batch = paths.slice(i, i + BATCH_SIZE);
 
-            const path = [
-                {lat: segment.start.lat, lng: segment.start.lng},
-                {lat: segment.end.lat, lng: segment.end.lng}
-            ];
+        for (const path of batch) {
+            let displayPoints;
+            let isMatched = false;
 
-            const polyline = new google.maps.Polyline({
-                path: path,
-                map: currentMap,
-                strokeColor: segment.inferred ? "#00a86b" : "#ff0000",
-                strokeOpacity: segment.inferred ? 0.95 : 0.75,
-                strokeWeight: segment.inferred ? 6 : 5,
-                clickable: false,
-                zIndex: 5
-            });
+            try {
+                const originalPoints = cleanFamiliarMatchingPoints(
+                    path.points
+                );
 
-            appState.frequentPolylines.push(polyline);
+                displayPoints = originalPoints;
+
+                const matchedResult = matchingMap.get(path.pathId);
+                if (matchedResult){
+                    const sameInput = 
+                        originalPoints.length === matchedResult.inputPoints.length &&
+                        originalPoints.every((point, index) => isSameFamiliarPathCoordinate( point, matchedResult.inputPoints[index]));
+
+                        if (sameInput) {
+                            const snappedPoints = cleanFamiliarMatchingPoints(matchedResult.snappedPoints);
+
+                            const validation = validateFamiliarMatchingResult(originalPoints, snappedPoints);
+
+                            if (validation.valid) {
+                                displayPoints = snappedPoints;
+                                isMatched = true;
+                            }
+                        }
+                    }
+                } catch (error) {
+                    console.warn("習熟経路の座標処理エラー", path.pathId, error);
+
+                    displayPoints = path.points;
+                    isMatched = false;
+                }
+
+                //描画座標の最終確認
+                if (!Array.isArray(displayPoints) || displayPoints.length < 2 || !displayPoints.every( isValidFamiliarCoordinate)) {
+                    skippedCount++;
+                    continue;
+                }
+
+                //1経路につきひとつのpolyline
+                const polyline = new google.maps.Polyline({
+                    path: displayPoints,
+                    map: currentMap,
+                    strokeColor: STOKE_COLOR,
+                    strokeOpacity: STOKE_OPACITY,
+                    strokeWeight: STOKE_WEIGHT,
+                    clickable: false,
+                    zIndex: 5
+                });
+            appState.frequentPolylines.push(
+                polyline
+            );
+
             drawCount++;
+
+            drawnPointCount += displayPoints.length;
+
+            if (isMatched) {
+                matchedDrawCount++;
+            } else {
+                originalDrawCount++;
+            }
         }
-        //ブラウザに画面更新の機会を与える
-        await new Promise(resolve => setTimeout(resolve, 0));
+
+        await new Promise( resolve => setTimeout(resolve, 0));
     }
 
-    const elapsed = (
-        (performance.now() - startTime) / 1000
-    ).toFixed(2);
+    //描画結果を記録
+    if (drawVersion !== appState.frequentDrawVersion) {
+        return;
+    }
 
-    logMessage(`習熟区間の描画完了：${drawCount}本、${elapsed}秒`);
-}  
+    const elapsedMs = performance.now() - startTime;
+
+    const summary = {
+        inputPathCount: paths.length,
+        drawCount,
+        matchedDrawCount,
+        originalDrawCount,
+        skippedCount,
+        drawnPointCount,
+        elapsedMs
+    };
+    logMessage(
+        `習熟経路の描画完了：${drawCount}経路` +
+        `(補正済み${matchedDrawCount}、` +
+        `未補正${originalDrawCount})` +
+        `、${(elapsedMs / 1000).toFixed(2)}秒`
+    );
+    console.table(summary);
+    return summary;
+}
 
 function requestRoadRoute(start, end) {
     return new Promise((resolve) => {
