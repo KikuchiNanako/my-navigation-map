@@ -125,26 +125,39 @@ function splitTrackIntoSections(
 
     }
 
-    const sorted = [...trackPoints].sort(
+    //GPX内のもとの記録順序を利用できるか確認
+    const hasGpxOrder =
+        trackPoints.length > 0 &&
+        trackPoints.every(p => 
+            Number.isInteger(p.gpxSegmentIndex) &&
+            p.gpxSegmentIndex >= 1 &&
+            Number.isInteger(p.gpxPointIndex) &&
+            p.gpxPointIndex >= 1 &&
+            typeof p.gpxSegmentId === "string" &&
+            p.gpxSegmentId.trim() !== ""
+        );
 
-        (a, b) =>
-            new Date(a.time).getTime() -
-            new Date(b.time).getTime()
-
-    );
+    const sorted = [...trackPoints].sort((a, b) =>{
+        if (hasGpxOrder) {
+            return (
+                a.gpxSegmentIndex - b.gpxSegmentIndex ||
+                a.gpxPointIndex - b.gpxPointIndex
+            );
+        }
+        return(
+            new Date(a.time).getTime() - new Date(b.time).getTime()
+        );
+    });
 
     const sections = [];
 
     const splitReasons = {
-
         distance: 0,
-
         time: 0,
-
         sameTime: 0,
-
+        gpxSegment: 0,
+        gpxPoint: 0,
         total: 0
-
     };
 
     let currentSection = [];
@@ -219,6 +232,31 @@ function splitTrackIntoSections(
             const sameTimeGap =
                 timeGap <= 0;
 
+            //GPXの連続区間IDを取得
+            const prevSegmentId = prev.gpxSegmentId ?? null;
+
+            const currSegmentId = curr.gpxSegmentId ?? null;
+
+            //異なるGPX連続区間は接続しない
+            const gpxSegmentGap = prevSegmentId !== currSegmentId;
+
+            //GPX内のもとの地点番号を取得
+            const prevPointIndex = prev.gpxPointIndex ?? null;
+            const currPointIndex = curr.gpxPointIndex ?? null;
+
+            //おなじGPX連続区間内で地点番号の欠落を確認
+            const gpxPointGap = !gpxSegmentGap && (
+                prevPointIndex !== null ||
+                currPointIndex !== null
+            ) &&
+            (
+                !Number.isInteger(prevPointIndex) ||
+                !Number.isInteger(currPointIndex) ||
+                prevPointIndex < 1 || 
+                currPointIndex < 1 ||
+                currPointIndex !== prevPointIndex + 1
+            );
+
             if (distanceGap) {
                 splitReasons.distance++;
             }
@@ -231,12 +269,22 @@ function splitTrackIntoSections(
                 splitReasons.sameTime++;
             }
 
+            if (gpxSegmentGap) {
+                splitReasons.gpxSegment++;
+            }
+
+            if (gpxPointGap) {
+                splitReasons.gpxPoint++;
+            }
+
             // 複数の条件に該当しても
             // 分割は1回だけ行う
             if (
                 distanceGap ||
                 longTimeGap ||
-                sameTimeGap
+                sameTimeGap ||
+                gpxSegmentGap ||
+                gpxPointGap
             ) {
 
                 splitReasons.total++;
@@ -255,11 +303,8 @@ function splitTrackIntoSections(
     saveSection();
 
     return {
-
         sections,
-
         splitReasons
-
     };
 
 }
@@ -282,15 +327,12 @@ function buildTrackSections(
     const splitTrackIds = new Set();
 
     const splitReasons = {
-
         distance: 0,
-
         time: 0,
-
         sameTime: 0,
-
+        gpxSegment: 0,
+        gpxPoint: 0,
         total: 0
-
     };
 
     for (
@@ -298,16 +340,11 @@ function buildTrackSections(
         of grouped.tracks
     ) {
 
-        const result =
-            splitTrackIntoSections(
-
-                trackId,
-
-                trackPoints,
-
-                options
-
-            );
+        const result =splitTrackIntoSections(
+            trackId,
+            trackPoints,
+            options
+        );
 
         for (const section of result.sections) {
 
@@ -323,6 +360,12 @@ function buildTrackSections(
 
         splitReasons.sameTime +=
             result.splitReasons.sameTime;
+
+        splitReasons.gpxSegment += 
+            result.splitReasons.gpxSegment;
+
+        splitReasons.gpxPoint +=
+            result.splitReasons.gpxPoint;
 
         splitReasons.total +=
             result.splitReasons.total;

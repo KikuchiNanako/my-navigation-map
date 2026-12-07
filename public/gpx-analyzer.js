@@ -69,7 +69,10 @@ function calculateFrequentSegments () {
         const point = {
             lat: p.lat,
             lon: p.lon,
-            timeMs
+            timeMs,
+            gpxSegmentId: p.gpxSegmentId ?? null,
+            gpxSegmentIndex: p.gpxSegmentIndex ?? null,
+            gpxPointIndex: p.gpxPointIndex ?? null
         };
 
         if (p.trackId) {
@@ -138,7 +141,27 @@ function calculateFrequentSegments () {
             continue;
         }
         seenSignatures.add(signature);
-        uniqueTrackGroups.set(trackId, trackPoints);
+
+        //GPX内のもとの記録順序を利用できるか確認
+        const hasGpxOrder =
+            trackPoints.length > 0 &&
+            trackPoints.every(p =>
+                Number.isInteger(p.gpxSegmentIndex) &&
+                p.gpxSegmentIndex >= 1 &&
+                Number.isInteger(p.gpxPointIndex) &&
+                p.gpxPointIndex >= 1 &&
+                typeof p.gpxSegmentId === "string" &&
+                p.gpxSegmentId.trim() !== ""
+            );
+        if (hasGpxOrder) {
+            const orderdPoints = [...trackPoints].sort((a, b) => 
+                a.gpxSegmentIndex - b.gpxSegmentIndex ||
+                a.gpxPointIndex - b.gpxPointIndex
+            );
+            uniqueTrackGroups.set(trackId, orderdPoints);
+        } else {
+            uniqueTrackGroups.set(trackId, sorted);
+        }
     }
     logMessage(`分析から除外した重複走行：${skippedDuplicates}`);
 
@@ -194,6 +217,34 @@ function calculateFrequentSegments () {
         return Math.acos(cosine) * 180 / Math.PI;
     };
 
+    //GPX地点同士を接続できるか判定
+    const canConnectGpxPoints = (prev, curr) => {
+        //異なるGPX連続区間は接続しない
+        if (prev.gpxSegmentId !== curr.gpxSegmentId) {
+            return false;
+        }
+
+        const prevPointIndex = prev.gpxPointIndex ?? null;
+        const currPointIndex = curr.gpxPointIndex ?? null;
+
+        //地点番号を持たない既存データは従来通り
+        if (
+            prevPointIndex === null &&
+            currPointIndex === null
+        ) {
+            return true;
+        }
+
+        //元の地点番号が連続している場合のみ接続
+        return (
+            Number.isInteger(prevPointIndex) &&
+            Number.isInteger(currPointIndex) &&
+            prevPointIndex >= 1 &&
+            currPointIndex >= 1 &&
+            currPointIndex === prevPointIndex + 1
+        );
+    }
+
 
     let smoothedDirectionCount = 0;
     let originalDirectionCount = 0;
@@ -210,6 +261,10 @@ function calculateFrequentSegments () {
         for (let i = 1; i < trackPoints.length; i++) {
             const p1 = trackPoints[i - 1];
             const p2 = trackPoints[i];
+
+            if (!canConnectGpxPoints(p1, p2)) {
+                continue;
+            }
 
             const timeDiff = p2.timeMs - p1.timeMs;
 
@@ -256,6 +311,8 @@ function calculateFrequentSegments () {
                 const nextDist = Math.hypot(nextDx, nextDy);
 
                 const validNeighbors = 
+                    canConnectGpxPoints(trackPoints[i - 2], p1) &&
+                    canConnectGpxPoints(p2, trackPoints[i + 1]) &&
                     prevTimeGap > 0 &&
                     nextTimeGap > 0 &&
                     prevTimeGap <= MAX_TIME_GAP_MS && 

@@ -192,8 +192,89 @@ window.addEventListener("load", async () => {
     }
 });
 
+//GPX登録用データの生成
+function prepareGpxImport(gpxText, sourceFile = "") {
+    //GPXのトラック・連続区間を解析
+    const parsed = parseGpxTracks( gpxText, sourceFile );
+
+    //登録用GPS地点
+    const points = [];
+
+    //生成した走行履歴の情報
+    const tracks = [];
+
+    let generatedTrackCount = 0;
+    let generatedSegmentCount = 0;
+
+    //トラックごとに走行IDを発効
+    for (const track of parsed.tracks) {
+        const trackId = `gpx-${crypto.randomUUID()}`;
+        generatedTrackCount++;
+
+        const trackInfo = {
+            trackId: trackId,
+            trackSource: "gpx",
+            sourceFile: sourceFile,
+            gpxTrackIndex: track.trackIndex,
+            trackName: track.trackName,
+            pointCount: 0,
+            segments: []
+        };
+
+        //連続区間ごとに区間ＩＤを発効
+        for (const segment of track.segments) {
+            const segmentId = `${trackId}_segment_${segment.segmentIndex}`;
+            generatedSegmentCount++;
+            
+            const segmentInfo = {
+                gpxSegmentId: segmentId,
+                gpxSegmentIndex: segment.segmentIndex,
+                pointCount: 0
+            };
+
+            //各ＧＰＸ地点に管理情報を付与
+            for (const p of segment.points) {
+                points.push({
+                    ...p,
+                    trackId: trackId,
+                    trackSource: "gpx",
+                    sourceFile: sourceFile,
+                    gpxTrackIndex: track.trackIndex,
+                    gpxSegmentIndex: segment.segmentIndex,
+                    gpxSegmentId: segmentId
+                });
+                trackInfo.pointCount++;
+                segmentInfo.pointCount++;
+            }
+            trackInfo.segments.push( segmentInfo );
+        }
+        tracks.push(trackInfo);
+    }
+    //生成した地点数の確認
+    if (points.length !== parsed.validPointCount) {
+        throw new Error("GPX登録用データの地点数が一致しません");
+    }
+
+    //登録用データと集計結果を返す
+    return{
+        sourceFile: sourceFile,
+        points: points,
+        tracks: tracks,
+        totalTrackCount: parsed.totalTrackCount,
+        totalSegmentCount: parsed.totalSegmentCount,
+        totalPointCount: parsed.totalPointCount,
+        validPointCount: parsed.validPointCount,
+        invalidPointCount: parsed.invalidPointCount,
+        emptyTrackCount: parsed.emptyTrackCount,
+        emptySegmentCount: parsed.emptySegmentCount,
+        generatedTrackCount: generatedTrackCount,
+        generatedSegmentCount: generatedSegmentCount
+    };
+}
+
 async function processFiles() {
     const fileInput = document.getElementById("gpxFileInput");
+    const processButton = document.getElementById("processButton");
     const files = fileInput.files;
 
     if (!files || files.length === 0) {
@@ -201,41 +282,50 @@ async function processFiles() {
         return;
     }
 
+    if (processButton.disabled) { return; }
+
+    processButton.disabled = true;
+
     try {
-        let allNewPoints = [];
+        const allNewPoints = [];
 
         for (const file of files) {
             const gpxText = await file.text();
-            const points = parseGpx(gpxText);
-
-            //GPXファイルごとに固有の移動履歴IDを作成
-            const trackId = crypto.randomUUID();
-
-            //各GPS地点に移動履歴IDを付与
-            const pointsWithTrackId = points.map(p => ({
-                ...p,
-                trackId: trackId
-            }));
             
-            allNewPoints.push(...pointsWithTrackId);
-            logMessage(`${file.name}: ${points.length}地点を読み込みました`);
+            const prepared = prepareGpxImport(gpxText, file.name);
+
+            for (const point of prepared.points) {
+                allNewPoints.push(point);
+            }
+
+            logMessage(
+                `${file.name}:` +
+                `${prepared.validPointCount}地点、` +
+                `${prepared.generatedTrackCount}走行、`+
+                `${prepared.generatedSegmentCount}区間`
+            );
+
+            if (prepared.invalidPointCount > 0) {
+                logMessage(`無効地点：${prepared.invalidPointCount}地点`);
+            } 
         }
+
         if (allNewPoints.length === 0) {
             logMessage("有効なGPXデータがありませんでした");
             return;
         }
 
-        //IndexDBに保存
-        await bulkSavePoints(allNewPoints);
-        const savedData = await getAllPointsFromDB();
-        logMessage(`DB実保存件数：${savedData.length}`);
+        //重複を除外してindexedDBに保存
+        const saveResult = await bulkSavePoints(allNewPoints);
 
+        //保存済みGPSデータを取得
         const allSaveData = await getAllPointsFromDB();
 
-        appState.allPoints = allSaveData.map(d => ({
-            ...d
-        }));
+        appState.allPoints = allSaveData.map(d => ({ ...d }));
 
+        logMessage(`DB実保存件数：${appState.allPoints.length}`);
+
+        //習熟経路の取得・再算出
         await loadOrCalculateFamiliarRoutes();
 
         logMessage(
@@ -245,14 +335,19 @@ async function processFiles() {
 
         appState.gpxProcessed = true;
 
-        if (appState.map) {
-            drawMap();
-        }
+        if (appState.map) { await drawMap(); }
 
-        logMessage(`GPXファイルの保存完了:${allNewPoints.length}地点を追加しました`);
+        //実際の保存結果を表示
+        logMessage(
+            `GPXファイルの保存完了：` +
+            `${saveResult.savedCount}地点を追加しました`
+        );
+        logMessage(`重複による除外：${saveResult.duplicateCount}地点`);
     } catch (error) {
         console.error("GPX処理エラー:", error);
-        logMessage(`GPX処理エラー:${error.message}`);
+        logMessage(`GPX処理エラー：${error.message}`);
+    } finally {
+        processButton.disabled = false;
     }
 }
 

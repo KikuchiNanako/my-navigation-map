@@ -198,26 +198,22 @@ function parseGpxTracks(
             // 7. GPS地点の解析
             // ================================
 
-            for (const trkpt of trkptElements) {
-
+            for (let p = 0; p < trkptElements.length; p++) {
+                const trkpt = trkptElements [p];
                 totalPointCount++;
 
-                const latText =
-                    trkpt.getAttribute("lat");
+                const latText =trkpt.getAttribute("lat");
 
-                const lonText =
-                    trkpt.getAttribute("lon");
+                const lonText =trkpt.getAttribute("lon");
 
-                const timeElement =
-                    getChildrenByName(
-                        trkpt,
-                        "time"
-                    )[0];
+                const timeElement =getChildrenByName(
+                    trkpt,
+                    "time"
+                )[0];
 
-                const timeText =
-                    timeElement
-                        ? timeElement.textContent.trim()
-                        : "";
+                const timeText =timeElement
+                    ? timeElement.textContent.trim()
+                    : "";
 
                 // 必須項目の確認
                 if (
@@ -243,13 +239,10 @@ function parseGpxTracks(
                 const time = new Date(timeText);
 
                 const point = {
-
                     lat,
-
                     lon,
-
-                    time
-
+                    time,
+                    gpxPointIndex: p + 1
                 };
 
                 // 既存のGPS地点検証を使用

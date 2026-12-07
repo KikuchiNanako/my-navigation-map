@@ -166,7 +166,18 @@ async function savePointToDB(lat, lon, trackId) {
       const tx = db.transaction(STORE_NAME, "readwrite");
       const store = tx.objectStore(STORE_NAME);
 
-      store.put({ lat, lon, time: new Date(), trackId });
+      store.put({ 
+         lat, 
+         lon, 
+         time: new Date(), 
+         trackId, 
+         trackSource: "live", 
+         sourceFile: null, 
+         gpxTrackIndex: null, 
+         gpxSegmentIndex: null, 
+         gpxSegmentId: null,
+         gpxPointIndex: null
+      });
 
       tx.oncomplete = () => {
          lastSavePos = { lat, lon, trackId };
@@ -261,7 +272,12 @@ async function bulkSavePoints(points) {
 
    if (newPoints.length === 0) {
       logMessage("新しく保存するGPS地点はありません");
-      return;
+      return {
+         inputCount: points.length,
+         savedCount: 0,
+         duplicateCount: duplicateCount,
+         invalidCount: invalidCount
+      };
    }
 
    //スマホでも安定するように分割して保存
@@ -279,7 +295,13 @@ async function bulkSavePoints(points) {
                lat: p.lat,
                lon: p.lon,
                time: p.time,
-               trackId: p.trackId
+               trackId: p.trackId,
+               trackSource: p.trackSource || "unknown",
+               sourceFile: p.sourceFile ?? null,
+               gpxTrackIndex: p.gpxTrackIndex ?? null,
+               gpxSegmentIndex: p.gpxSegmentIndex ?? null,
+               gpxSegmentId: p.gpxSegmentId ?? null,
+               gpxPointIndex: p.gpxPointIndex ?? null
             });
          }
          tx.oncomplete = () => resolve();
@@ -296,6 +318,13 @@ async function bulkSavePoints(points) {
       logMessage(`保存中：${Math.min(i + BATCH_SIZE, newPoints.length)} / ${newPoints.length}地点`);
    }
    logMessage(`${newPoints.length}地点のDB保存が完了しました`);
+
+   return {
+      inputCount: points.length,
+      savedCount: newPoints.length,
+      duplicateCount: duplicateCount,
+      invalidCount: invalidCount
+   };
 }
 
 async function getAllPointsFromDB() {
