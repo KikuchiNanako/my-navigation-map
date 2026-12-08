@@ -228,20 +228,31 @@ function isFamiliarCacheValid(
     return true;
 }
 
+//通常の習熟線分と補完線分から連続経路を生成
+function updateFamiliarPaths() {
+    const result = buildFamiliarPaths(
+        appState.frequentSegments,
+        appState.bridgeSegments
+    );
+
+    appState.familiarPaths = result.paths;
+
+    logMessage(`連続習熟経路：${appState.familiarPaths.length}本`);
+}
+
 //保存済み習熟経路をappStateに復元
 function restoreFamiliarCache(cache) {
     appState.frequentSegments = structuredClone(cache.frequentSegments);
-
     appState.bridgeSegments = structuredClone(cache.bridgeSegments);
-
     appState.frequentPoints = structuredClone(cache.frequentPoints);
+
+    updateFamiliarPaths();
 
     logMessage("保存済みの習熟経路を読み込みました");
 }
 
 // 7. 習熟経路の読み込み・再計算
 async function loadOrCalculateFamiliarRoutes() {
-
     const startTime = performance.now();
 
     const sourcePoints = appState.allPoints;
@@ -294,6 +305,8 @@ async function loadOrCalculateFamiliarRoutes() {
     const calculatedAt = Date.now();
 
     calculateFrequentSegments();
+
+    updateFamiliarPaths();
 
     if (sourceRevision) {
         try {

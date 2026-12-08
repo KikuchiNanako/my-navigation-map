@@ -46,6 +46,7 @@ window.appState = {
     frequentSegments: [],
     frequentPoints: [],
     bridgeSegments: [],
+    familiarPaths: [],
     gpxProcessed: false,
 
     resetNavigation() {
@@ -501,6 +502,7 @@ async function importLocationLogs() {
         appState.frequentSegments = [];
         appState.bridgeSegments = [];
         appState.frequentPoints = [];
+        appState.familiarPaths = [];
 
         await loadOrCalculateFamiliarRoutes();
 
