@@ -275,10 +275,9 @@ async function drawMap(matchingResults = []) {
     const drawVersion = appState.frequentDrawVersion;
 
     //連続経路を生成
-    const pathResult = buildFamiliarPaths();
-    const paths = pathResult.paths;
+    const paths = appState.familiarPaths;
 
-    logMessage(`習熟経路の連結完了：${paths.length}経路`);
+    logMessage(`算出済みの習熟経路を取得：${paths.length}経路`);
 
     //補正結果を整理
     const matchingMap = new Map();
