@@ -803,7 +803,7 @@ async function startFamiliarMatching() {
 
     try {
 
-        const paths = buildFamiliarPaths().paths;
+        const paths = appState.familiarPaths;
 
         if (paths.length === 0) {
             alert("習熟経路がありません");
