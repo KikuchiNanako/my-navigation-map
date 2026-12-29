@@ -771,6 +771,75 @@ function buildFamiliarBridges(segments, frequentPoints) {
             endIndex.get(key).push(endpoint);
         }
     }
+
+    //通常線分でカバーされていない隙間の長さを取得
+    function getUncoveredGapLength(a, b, ab, gap) {
+        const cx = Math.floor((a.xy.x + b.xy.x) / 2 / CELL_SIZE_M);
+        const cy = Math.floor((a.xy.y + b.xy.y) / 2 / CELL_SIZE_M);
+
+        const checked = new Set();
+        const intervals = [];
+
+        for (let ix = cx - 1; ix <= cx + 1; ix++) {
+            for (let iy = cy - 1; iy <= cy + 1; iy++) {
+                const nearby = endIndex.get(`${ix},${iy}`) || [];
+
+                for (const other of nearby) {
+                    //補完対象の両端と確認済みの線分は除外
+                    if (
+                        other.segmentIndex === a.segmentIndex ||
+                        other.segmentIndex === b.segmentIndex ||
+                        checked.has(other.segmentIndex)
+                    ) continue;
+
+                    checked.add(other.segmentIndex);
+
+                    //方向の確認
+                    const v = subtract(other.innerXY, other.xy);
+                    const diff = angle(ab, v);
+
+                    if (Math.min(diff, 180 - diff) > MAX_ANGLE_DEG) {
+                        continue;
+                    }
+
+                    const p = subtract(other.xy, a.xy);
+                    const q = subtract(other.innerXY, a.xy);
+                    
+                    //横方向のズレを確認
+                    if (Math.max(
+                        lateralDistance(p, ab),
+                        lateralDistance(q, ab)
+                    ) > MAX_LATERAL_M) continue;
+                    
+                    //重複する範囲を取得
+                    const t1 = (p.x * ab.x + p.x * ab.y) / gap;
+                    const t2 = (q.x * ab.x + q.y * ab.y) / gap;
+
+                    const start = Math.max(0, Math.min(t1, t2));
+                    const end = Math.min(gap, Math.max(t1, t2));
+
+                    if (end > start) {
+                        intervals.push([start, end]);
+                    }
+                }
+            }
+        }
+
+        //重複する範囲をまとめる
+        intervals.sort((a, b) => a[0] - b[0]);
+
+        let covered = 0;
+        let lastEnd = 0;
+
+        for (const [start, end] of intervals) {
+            if (end > lastEnd) {
+                covered += end - Math.max(start, lastEnd);
+                lastEnd = end;
+            }
+        }
+        return Math.max(0, gap - covered);
+    }
+
     const candidates = [];
 
     //近くの端点だけを比較
@@ -807,6 +876,12 @@ function buildFamiliarBridges(segments, frequentPoints) {
 
                     //横方向のずれを確認
                     if ( lateralDistance(directionA, ab) > MAX_LATERAL_M || lateralDistance(directionB, ab) > MAX_LATERAL_M) {
+                        continue;
+                    }
+
+                    //通常線分でカバーされていない距離を確認
+                    const uncoveredGap = getUncoveredGapLength(a, b, ab, gap);
+                    if (uncoveredGap < MIN_GAP_M) {
                         continue;
                     }
 
