@@ -373,7 +373,7 @@ function findFamiliarConnections(
             if (connections.has(endpoint.id)) continue;
 
             //接続済みの端点を候補から除外
-            const list = rankedCandidates.get(endpoint.id).filter(candidates => !connections.has(candidate.endpointId));
+            const list = rankedCandidates.get(endpoint.id).filter(candidate => !connections.has(candidate.endpointId));
 
             if (list.length === 0) continue;
 
@@ -385,7 +385,7 @@ function findFamiliarConnections(
                 if (margin < minScoreMargin) continue;
             }
 
-            selectef.set(endpoint.id, best);
+            selected.set(endpoint.id, best);
         }
 
         let added = 0;
