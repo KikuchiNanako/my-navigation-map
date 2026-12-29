@@ -266,6 +266,8 @@ async function startNavigation() {
     }
 
     appState.navigationActive = true;
+    document.body.classList.add("navigation-active");
+    appState.isUserInteracting = false;
     //logMessage("ナビゲーションを開始します")
 
     startStepNavigation(route.legs[0], isResuming);
@@ -290,6 +292,7 @@ function stopNavigation() {
 
     //ナビゲーション状態をリセット
     appState.navigationActive = false;
+    document.body.classList.remove("navigation-active");
     logMessage("ナビゲーション案内を停止しました");
 
     //ボタンの表示を切り替える
@@ -312,6 +315,7 @@ function finishCurrentTrack() {
 
     //ナビゲーション状態をリセット
     appState.navigationActive = false;
+    document.body.classList.remove("navigation-active");
     appState.guidancePaused = false;
     appState.isRerouting = false;
 

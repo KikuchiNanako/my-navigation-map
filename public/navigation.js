@@ -29,14 +29,9 @@ function startStepNavigation(leg, resume = false) {
         }
     }
 
-    const bounds = appState.lastDirectionsResponse?.routes?.[0]?.bounds;
-    const currentMap = appState.map;
-    
-    if (bounds && currentMap?.fitBounds ) {
-        currentMap.fitBounds(bounds);
-    } else {
-        console.warn("DirectionsAPIレスポンスからboundsが取れませんでした");
-    }
+    //ナビ開始時は現在地追従に戻す
+    resumeAutoFollow();
+
     logMessage(`ナビ開始： ${appState.steps.length}ステップ`);
     showCurrentStep();
 }
@@ -222,7 +217,6 @@ function showCurrentStep() {
     if (startLoc) {
         updateFineGrainedRouteColor(startLoc, appState.currentStepIndex);
     }
-    if (appState.map) appState.map.setZoom(15);
 }
 
 function toLatLngObj(loc) {

@@ -196,3 +196,26 @@ h1 {
 #dataPanel[open] summary {
     margin-bottom: 16px;
 }
+
+/*ナビ中は不要な項目を非表示にする */
+body.navigation-active h1,
+body.navigation-active #clearAllButton,
+body.navigation-active #dataPanel,
+body.navigation-active #routeStepsContainer{
+    display: none !important;
+}
+
+/*ナビ案内パネルを画面の一番上に移動 */
+body.navigation-active #nav-panel {
+    order: -1;
+}
+
+/*ナビ中の操作ボタン */
+body.navigation-active #navControls{
+    margin-top: 0;
+}
+
+/*ナビ中の距離表示を大きくする */
+body.navigation-active #nav-distance {
+    font-size: clamp(24px, 5vw, 36px);
+}

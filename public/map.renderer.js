@@ -520,6 +520,9 @@ async function displayRoute(origin, destination){
                         suppressMarkers: true,
                     });
 
+                    //すべての候補経路の表示範囲
+                    const allRouteBounds = new google.maps.LatLngBounds();
+
                     response.routes.forEach((route, routeIdx) => {
                         const path = [];
 
@@ -527,6 +530,7 @@ async function displayRoute(origin, destination){
                             leg.steps.forEach(step => {
                                 step.path.forEach(latLng => {
                                     path.push(latLng);
+                                    allRouteBounds.extend(latLng);
                                 });
                             });
                         });
@@ -554,6 +558,17 @@ async function displayRoute(origin, destination){
 
                     updateRouteInfoUI(0);
                     renderRouteStepsList(0);
+
+                    if (!appState.isRerouting && !allRouteBounds.isEmpty()) {
+                        requestAnimationFrame(() => {
+                            if (
+                                !appState.navigationActive &&
+                                appState.lastDirectionsResponse === response
+                            ) {
+                                currentMap.fitBounds(allRouteBounds, 40);
+                            }
+                        });
+                    }
 
                     logMessage(`Google Maps 複数のルート (${response.routes.length}件)を表示しました`);
 
