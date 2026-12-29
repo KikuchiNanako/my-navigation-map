@@ -4,7 +4,7 @@ const FAMILIAR_CACHE_CONFIG = Object.freeze({
     DB_VERSION: 1,
     STORE_NAME: "familiarRoutes",
     CACHE_KEY: "latest",
-    ALGORITHM_VERSION: "1.0.7"
+    ALGORITHM_VERSION: "1.0.8"
 });
 
 let familiarCacheDBPromise = null;
@@ -237,9 +237,12 @@ function updateFamiliarPaths() {
         appState.bridgeSegments
     );
 
-    appState.familiarPaths = result.paths;
+    appState.familiarPaths = result.representativePaths;
 
-    logMessage(`連続習熟経路：${appState.familiarPaths.length}本`);
+    logMessage(
+        `経路統合前：${result.paths.length}本、` +
+        `統合後：${appState.familiarPaths.length}本`);
+
     logMessage(
         `補完時の確定接続：${result.summary.confirmedConnectionCount}組、` +
         `再探索対象：${result.summary.searchedEndpointCount}端点、` +

@@ -737,8 +737,217 @@ function buildFamiliarPaths(
         elapsedMs: performance.now() - startedAt
     };
 
+    //重複する連続経路を統合
+    const representativePaths = mergeFamiliarPathsSimple(paths, config);
+
+    summary.representativePathCount = representativePaths.length;
+    summary.elapsedMs = performance.now() - startedAt;
+
     return {
         paths,
+        representativePaths,
         summary
     };
+}
+
+//近接する習熟経路の統合
+function mergeFamiliarPathsSimple(
+    paths,
+    config = FAMILIAR_PATH_CONFIG
+) {
+    const DIST = config.MAX_CONNECTION_DISTANCE_M;
+    const ANGLE = config.MAX_CONNECTION_ANGLE_DEG;
+    const STEP = 10;
+
+    //経路の始点と終点の距離
+    const chord = path => getFamiliarPathDistance(
+        path.points[0],
+        path.points[path.points.length - 1]
+    );
+
+    //経路全体の方向
+    const heading = path => getFamiliarBearing(
+        path.points[0],
+        path.points[path.points.length - 1]
+    );
+
+    //長い経路から処理する
+    const pending = [...paths].sort(
+        (a, b) => chord(b) - chord(a)
+    );
+
+    const result = [];
+
+    //地点が経路の近くにあるか確認
+    function near(point, route) {
+        for (let i = 1; i < route.length; i++) {
+            const a = route[i - 1];
+            const b = route[i];
+
+            if (getDistanceToSegmentMeters(
+                point.lat, point.lng, a.lat, a.lng, b.lat, b.lng
+            ) <= DIST) return true;
+        }
+        return false;
+    }
+    //大きな方向変化がないか確認
+    function straight(path) {
+        if (path.isCycle || chord(path) < 0.01) {
+            return false;
+        }
+        const direction = heading(path);
+
+        for (let i = 1; i < path.points.length; i++) {
+            const a = path.points[i - 1];
+            const b = path.points[i];
+
+            if (getFamiliarPathDistance(a, b) >= STEP && getFamiliarAngleDifference(direction, getFamiliarBearing(a, b)) > ANGLE)
+                return false;
+        }
+        return true;
+    }
+
+    while (pending.length) {
+        const seed = pending.shift();
+
+        if (!straight(seed)) {
+            result.push(seed);
+            continue;
+        }
+
+        const start = seed.points[0];
+        const end = seed.points[seed.points.length - 1];
+
+        const lngScale = 111320 * Math.cos(start.lat * Math.PI / 180);
+
+        //東西方向か南北方向かを確認
+        const axis = Math.abs(end.lng - start.lng) * lngScale >= Math.abs(end.lat - start.lat) * 111320 ? "lng" : "lat";
+
+        const scale = axis === "lng" ? lngScale : 111320;
+
+        const position = p => (p[axis] - start[axis]) * scale;
+
+        const direction = heading(seed);
+        const sources = [seed];
+
+        let points = [...seed.points].sort((a, b) => position(a) - position(b));
+
+        //10m幅の股間ごとに座標を平均化
+        function averagePoints(paths) {
+            const buckets = new Map();
+
+            const sorted = paths.flatMap(p => p.points).sort((a, b) => position(a) - position(b));
+
+            for (const p of sorted) {
+                const key = Math.floor(position(p) / STEP);
+
+                if (!buckets.has(key)) {
+                    buckets.set(key, []);
+                }
+                buckets.get(key).push(p);
+            }
+
+            const averaged = [...buckets.values()].map(group => ({
+                lat: group.reduce((s, p) => s + p.lat, 0 ) / group.length,
+                lng: group.reduce((s, p) => s + p.lng, 0) / group.length
+            }));
+            
+            //経路の両端は残す
+            return [ 
+                sorted[0], 
+                ...averaged, 
+                sorted[sorted.length - 1]
+            ].filter((p, i, arr) => i === 0 || !isSameFamiliarPathCoordinate(p, arr[i - 1]));
+        }
+
+        let changed = true;
+
+        while (changed) {
+            changed = false;
+
+            for (let i = 0; i < pending.length; i++) {
+                const candidate = pending[i];
+
+                const diff = getFamiliarAngleDifference( direction, heading(candidate));
+
+                if (!straight(candidate) || Math.min(diff, 180 - diff) > ANGLE) continue;
+
+                const p = [...candidate.points].sort((a, b) => position(a) - position(b));
+
+                const min = Math.max( position(points[0]), position(p[0]));
+
+                const max = Math.min(
+                    position(points[points.length - 1]),
+                    position(p[p.length - 1])
+                );
+
+                //重複していない場合は端点の距離を確認
+                if (min > max) {
+                    const gap =
+                        position(points[0]) >
+                        position(p[p.length - 1]) ? getFamiliarPathDistance( points[0], p[p.length - 1])
+                        : getFamiliarPathDistance(
+                            p[0], points[points.length - 1]
+                        );
+                    
+                        if (gap > DIST) continue;
+                } else {
+                    //重複区間の距離を確認
+                    const overlap = route => route.filter(v => position(v) >= min && position(v) <= max);
+
+                    const a = overlap(points);
+                    const b = overlap(p);
+
+                    if (!a.length && !b.length) continue;
+
+                    if ( !a.every(v => near(v, p)) || !b.every(v => near(v, points))) continue;
+                }
+
+                const group = [...sources, candidate];
+                const updated = averagePoints(group);
+
+                //元の地点から離れすぎる統合は行わない
+                if (!group.every(path => path.points.every(v => near(v, updated)))) continue;
+
+                sources.push(candidate);
+                points = updated;
+
+                pending.splice(i--, 1);
+                changed = true;
+            }
+        }
+
+        if (sources.length === 1) {
+            result.push(seed);
+            continue;
+        }
+
+        const length = points.reduce(
+            (s, p, i) => i
+                ? s + getFamiliarPathDistance(points[i - 1], p)
+                : s,
+            0
+        );
+
+        result.push({
+            pathId: seed.pathId,
+            points,
+            pointCount: points.length,
+            segmentCount: sources.reduce(
+                (n, p) => n + p.segmentCount, 0
+            ),
+            normalCount: sources.reduce(
+                (n, p) => n + (p.normalCount || 0), 0
+            ),
+            bridgeCount: sources.reduce(
+                (n, p) => n + (p.bridgeCount || 0), 0
+            ),
+            sourcePathIds: sources.map(p => p.pathId),
+            sourcePaths: sources,
+            length,
+            totalLength: length,
+            isCycle: false
+        });
+    }
+    return result;
 }
