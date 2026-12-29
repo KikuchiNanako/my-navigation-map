@@ -340,53 +340,76 @@ function findFamiliarConnections(
         }
     }
 
-    const selected = new Map();
-    let ambiguousEndpointCount = 0;
-
     const minScoreMargin = config.MIN_SCORE_MARGIN ?? FAMILIAR_PATH_CONFIG.MIN_SCORE_MARGIN;
 
-    //最適な接続候補を選択
+    let ambiguousEndpointCount = 0;
+    const rankedCandidates = new Map();
+
+    //接続候補の評価値を事前に計算
     for (const endpoint of freeEndpoints) {
-        const list = candidates.get(endpoint.id);
-        if (!list || list.length === 0) {
-            continue;
-        }
+        const list = candidates.get(endpoint.id) || [];
 
         if (list.length > 1) {
             ambiguousEndpointCount++;
         }
 
-        //距離と角度から評価値を計算
-        const ranked = list.map(candidates => ({
-            ...candidates,
-            score: 
-            candidates.distance / 
-            (config.MAX_CONNECTION_DISTANCE_M || 1) +
-            candidates.angle / 
-            (config.MAX_CONNECTION_ANGLE_DEG || 1)
+        const ranked = list.map(candidate => ({
+            ...candidate,
+            score:
+                candidate.distance /
+                (config.MAX_CONNECTION_DISTANCE_M || 1) +
+                candidate.angle /
+                (config.MAX_CONNECTION_ANGLE_DEG || 1)
         })).sort((a, b) => a.score - b.score);
 
-        const best = ranked[0];
+        rankedCandidates.set(endpoint.id, ranked);
+    }
+    
+    //新しい接続がなくなるまで候補を再評価
+    while (true) {
+        const selected = new Map();
 
-        //候補が複数ある場合は評価値の差を確認
-        if (ranked.length > 1) {
-            const margin = ranked[1].score - best.score;
+        for (const endpoint of freeEndpoints) {
+            if (connections.has(endpoint.id)) continue;
 
-            //明確な差がない場合は接続しない
-            if (margin < minScoreMargin) { continue; }
+            //接続済みの端点を候補から除外
+            const list = rankedCandidates.get(endpoint.id).filter(candidates => !connections.has(candidate.endpointId));
+
+            if (list.length === 0) continue;
+
+            const best = list[0];
+
+            if (list.length > 1) {
+                const margin = list[1].score - best.score;
+
+                if (margin < minScoreMargin) continue;
+            }
+
+            selectef.set(endpoint.id, best);
         }
 
-        selected.set(endpoint.id, best);
+        let added = 0;
+
+        //双方から見て最適な場合のみ接続
+        for (const [id, candidate] of selected) {
+            if (
+                connections.has(id) ||
+                connections.has(candidate.endpointId)
+            ) continue;
+
+            const reverse = selected.get(candidate.endpointId);
+
+            if (reverse && reverse.endpointId === id) {
+                connections.set(id, candidate);
+                connections.set(candidate.endpointId, reverse);
+                added++;
+            }
+        }
+
+        if (added === 0) break;
     }
 
-    //双方からみて最適な場合のみ接続
-    for (const [id, candidate] of selected) {
-        const reverse = selected.get( candidate.endpointId );
-        
-        if (reverse && reverse.endpointId === id) {
-            connections.set(id, candidate);
-        }
-    }
+
     return{ connections, 
             candidates,
             ambiguousEndpointCount,
