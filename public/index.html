@@ -8,10 +8,73 @@
                 
     </head>
         <body>
+        <main id="navigationScreen">
         <h1>GPXデータ解析と経路判定</h1>
 
+        <!--検索・ナビ操作エリア -->
+        <div id="searchPanel" class="card-panel">
+            <div class="search-box">
+                <div class="search-input-wrapper">
+                    <input type="text" id="destinationInput" placeholder="目的地を入力（例：東京タワー）">
+                    <button class="btn-clear-input" onclick="clearDestinationInputOnly()">×</button>
+                </div>
+                <button onclick="requestRouteDrawing()" id="drawingButton" class="btn btn-primary">
+                    ルート検索    
+                </button>
+            </div>
+
+            <div id="navControls">
+                <button onclick="startNavigation()" id="routestartButton" class="btn btn-success" style="display:none;">
+                    ナビ開始    
+                </button>   
+                <button onclick="stopNavigation()" id="stopButton" class="btn btn-danger" style="display:none;">
+                    ナビ停止
+                </button>
+                <button onclick="startNavigation()" id="startButton" class="btn btn-success" style="display:none;">
+                    ナビ再開
+                </button>
+                <button onclick="resumeAutoFollow()" class="btn btn-secondary">
+                    現在地に戻る
+                </button> 
+                <button id="clearAllButton" onclick="clearAllNavigation()" class="btn btn-danger">
+                    すべて消去
+                </button>
+            </div>
+
+            <div id="statusLabel" class="card-panel" style="margin-top:10px; background:#f0f0f0;">
+                状態：待機中
+            </div>
+        
+        </div>
+
+        <!--ナビ案内パネル -->
+        <div id="nav-panel" style="display: none;">
+            <div id="nav-instruction"></div>
+            <div id="nav-distance"></div>    
+        </div>
+
+        <!--メインマップ -->
+        <div id="map"></div>
+
+        <!-- 地図タップ時の目的地確認パネル-->
+        <div id="map-bottom-panel" style="display:none;">
+            <div id="bottom-panel-address"></div>
+
+            <button id="bottom-panel-btn" class="btn btn-primary">
+                ここを目的地にする
+            </button>
+        </div>
+        </main>
+
+        <!--ステップ表示 -->
+        <div id="routeStepsContainer" class="card-panel" style="display: none;">
+            <h3>選択中の経路</h3>
+            <ol id="routeStepsList"></ol>
+        </div>
+
         <!--GPXインポートエリア -->
-        <div class="card-panel">
+        <details id="dataPanel" class="card-panel">
+            <summary>GPSデータ管理</summary>
             <p style="margin-top: 0; font-weight:bold;">過去のログを読み込む</p>
             <input type="file" id="gpxFileInput" multiple accept=".gpx">
             <button onclick="processFiles()" id="processButton" class="btn btn-primary">
@@ -45,66 +108,7 @@
             <p style="font-size: 12px; color: #c62828;">
                 現在保存されているGPSデータが置き換えられます
             </p>
-        </div>
-
-        <!--検索・ナビ操作エリア -->
-        <div class="card-panel">
-            <div class="search-box">
-                <div class="search-input-wrapper">
-                    <input type="text" id="destinationInput" placeholder="目的地を入力（例：東京タワー）">
-                    <button class="btn-clear-input" onclick="clearDestinationInputOnly()">×</button>
-                </div>
-                <button onclick="requestRouteDrawing()" id="drawingButton" class="btn btn-primary">
-                    ルート検索    
-                </button>
-            </div>
-
-            <div id="navControls">
-                <button onclick="startNavigation()" id="routestartButton" class="btn btn-success" style="display:none;">
-                    ナビ開始    
-                </button>   
-                <button onclick="stopNavigation()" id="stopButton" class="btn btn-danger" style="display:none;">
-                    ナビ停止
-                </button>
-                <button onclick="startNavigation()" id="startButton" class="btn btn-success" style="display:none;">
-                    ナビ再開
-                </button>
-                <button onclick="resumeAutoFollow()" class="btn btn-secondary">
-                    現在地に戻る
-                </button> 
-                <button id="clearAllButton" onclick="clearAllNavigation()" class="btn btn-danger">
-                    すべて消去
-                </button>
-            </div>
-
-            <div id="statusLabel" class="card-panel" style="margin-top:10px; background:#f0f0f0;">
-                状態：待機中
-            </div>
-        </div>
-
-        <!--ナビ案内パネル -->
-        <div id="nav-panel" style="display: none;">
-            <div id="nav-instruction"></div>
-            <div id="nav-distance"></div>    
-        </div>
-
-        <!--メインマップ -->
-        <div id="map"></div>
-
-        <!-- 地図タップ時の目的地確認パネル-->
-        <div id="map-bottom-panel" style="display:none;">
-            <div id="bottom-panel-address"></div>
-
-            <button id="bottom-panel-btn" class="btn btn-primary">
-                ここを目的地にする
-            </button>
-        </div>
-
-        <!--ステップ表示 -->
-        <div id="routeStepsContainer" class="card-panel" style="display: none;">
-            <h3>選択中の経路</h3>
-            <ol id="routeStepsList"></ol>
-        </div>
+        </details>
 
         <!--デバッグログ（開閉トグル付き） -->
         <div id="logPanel" class="card-panel">

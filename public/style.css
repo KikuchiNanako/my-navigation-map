@@ -118,3 +118,81 @@ h1 {
 #nav-panel{
     color: #ffffff;
 }
+
+/*ナビゲーション画面全体 */
+#navigationScreen {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-height: calc(100vh - 24px);
+    min-height: calc(100dvh - 24px);
+}
+
+#navigationScreen h1{
+    font-size: 1.2rem;
+    margin: 0;
+}
+
+/*検索エリアをコンパクトにする */
+#searchPanel {
+    margin: 0;
+    padding: 10px;
+}
+
+.search-input-wrapper {
+    min-width: 0;
+}
+
+#destinationInput {
+    font-size: 16px;
+}
+
+#searchPanel .btn{
+    min-height: 44px;
+}
+
+#statusLabel {
+    margin-bottom: 0;
+    padding: 8px;
+    font-size: 14px;
+}
+
+/*地図を画面の残りの領域に広げる */
+#navigationScreen #map {
+    flex: 1;
+    height: auto;
+    min-height: 280px;
+}
+
+/*ナビ案内パネル */
+#nav-panel {
+    padding: 16px;
+    border-radius: 12px;
+    line-height: 1.4;
+    overflow-wrap: anywhere;
+}
+
+#nav-instruction {
+    font-size: clamp(24px, 4vw, 32px);
+    font-weight: bold;
+}
+
+#nav-distance{
+    font-size: clamp(20px, 3vw, 26px);
+    font-weight: bold;
+    margin-top: 6px;
+}
+
+/*GPSデータ管理 */
+#dataPanel {
+    margin-top: 12px;
+}
+
+#dataPanel summary {
+    font-weight: bold;
+    cursor: pointer;
+}
+
+#dataPanel[open] summary {
+    margin-bottom: 16px;
+}
