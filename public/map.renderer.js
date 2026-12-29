@@ -374,6 +374,8 @@ async function drawMap(matchingResults = []) {
                     continue;
                 }
 
+                //同じ座標列の経路は重複して描画しない
+                const coordinates = displayPoints.map( point => [point.lat, point.lng]);
                 const forwardKey = JSON.stringify(coordinates);
 
                 const reverseKey = JSON.stringify([...coordinates].reverse());
