@@ -747,13 +747,14 @@ function buildFamiliarBridges(segments, frequentPoints) {
     for (let i = 0; i < segments.length; i++) {
         const segment = segments[i];
 
-        for (const [point, inner] of [
-            [segment.start, segment.end],
-            [segment.end, segment.start]
+        for (const [side, point, inner] of [
+            ["start", segment.start, segment.end],
+            ["end", segment.end, segment.start]
         ]) {
             const endpoint = {
                 id: ends.length,
                 segmentIndex: i,
+                side,
                 point, 
                 xy: toXY(point),
                 innerXY: toXY(inner)
@@ -855,7 +856,17 @@ function buildFamiliarBridges(segments, frequentPoints) {
             count: 0,
             recentCount: 0,
             monthlyCounts: {},
-            inferred: true
+            inferred: true,
+            sourceEndpoints: {
+                start: {
+                    segmentIndex: a.segmentIndex,
+                    side: a.side
+                },
+                end: {
+                    segmentIndex: b.segmentIndex,
+                    side: b.side
+                }
+            }
         });
     }
     return bridges;

@@ -9,9 +9,9 @@
  */
 
 const FAMILIAR_PATH_CONFIG = Object.freeze({
-    MAX_CONNECTION_DISTANCE_M: 5,
+    MAX_CONNECTION_DISTANCE_M: 10,
     MAX_CONNECTION_ANGLE_DEG: 30,
-    MIN_SCORE_MARGIN: 0.3
+    MIN_SCORE_MARGIN: 0.3,
 });
 
 
@@ -203,6 +203,72 @@ function getConnectionAngle(a, b) {
     );
 }
 
+//補完時に確定した接続情報を取得する
+function getConfirmedBridgeConnections(segments, endpoints) {
+    const endpointMap = new Map(
+        endpoints.map(endpoint => [endpoint.id, endpoint])
+    );
+
+    const connections = new Map();
+
+    for (const segment of segments) {
+        if (segment.type !== "bridge")continue;
+
+        const refs = segment.originalSegment.sourceEndpoints;
+        const pairs = [];
+
+        for (const side of ["start", "end"]) {
+            const ref = refs?.[side];
+
+            if (!ref || !Number.isInteger(ref.segmentIndex) || ref.segmentIndex < 0 || !["start", "end"].includes(ref.side)) {
+                throw new Error("補完線分の接続情報が不正です：" + segment.id);
+            }
+            const bridgeEnd = endpointMap.get(
+                `${segment.id}:${side}`
+            );
+
+            const normalEnd = endpointMap.get(
+                `normal-${ref.segmentIndex}:${ref.side}`
+            );
+
+            if (
+                !bridgeEnd ||
+                !normalEnd ||
+                !isSameFamiliarPathCoordinate(
+                    bridgeEnd.point,
+                    normalEnd.point
+                ) ||
+                connections.has(bridgeEnd.id) ||
+                connections.has(normalEnd.id)
+            ) {
+                throw new Error(
+                    
+                    "補完線分の接続先が一致しません:" + segment.id
+                );
+            }
+            pairs.push([bridgeEnd, normalEnd]);
+        }
+        if (pairs[0][1].segmentId === pairs[1][1].segmentId) {
+            throw new Error("補完線分が同一の通常線分を接続しています:" + segment.id);
+        }
+        for (const [a, b] of pairs) {
+            connections.set(a.id, {
+                endpointId: b.id,
+                distance: 0,
+                angle: null
+            });
+
+            connections.set(b.id, {
+                endpointId: a.id,
+                distance: 0,
+                angle: null
+            });
+
+        }
+    }
+    return connections;
+}
+
 
 // ========================================
 // 4. 接続可能な線分を探索
@@ -210,37 +276,44 @@ function getConnectionAngle(a, b) {
 
 function findFamiliarConnections(
     endpoints,
-    config = FAMILIAR_PATH_CONFIG
+    config = FAMILIAR_PATH_CONFIG,
+    confirmedConnections = new Map()
 ) {
-    const candidates = new Map();
+    //補完時に確定した接続を引き継ぐ
+    const connections = new Map(confirmedConnections);
 
-    for (const endpoint of endpoints) {
+    //まだ接続されてない端点だけを取得
+    const freeEndpoints = endpoints.filter(
+        endpoint => !connections.has(endpoint.id)
+    );
+
+    const candidates = new Map();
+    let comparedPairCount = 0;
+
+    for (const endpoint of freeEndpoints) {
         candidates.set(endpoint.id, []);
     }
 
-    //異なる線分の端点同士を比較
-    for (let i = 0; i < endpoints.length; i++) {
+    //未接続の端点同士を比較
+    for (let i = 0; i < freeEndpoints.length; i++) {
+        const a = freeEndpoints[i];
 
-        const a = endpoints[i];
-
-        for (let j = i + 1; j < endpoints.length; j++) {
-
-            const b = endpoints[j];
+        for (let j = i + 1; j < freeEndpoints.length; j++) {
+            const b = freeEndpoints[j];
 
             //同じ線分同士は接続しない
             if (a.segmentId === b.segmentId) {
                 continue;
             }
 
+            comparedPairCount++;
+
             const distance = getFamiliarPathDistance(
                 a.point,
                 b.point
             );
 
-            if (
-                distance >
-                config.MAX_CONNECTION_DISTANCE_M
-            ) {
+            if (distance > config.MAX_CONNECTION_DISTANCE_M) {
                 continue;
             }
 
@@ -249,10 +322,7 @@ function findFamiliarConnections(
                 getConnectionAngle(b, a)
             );
 
-            if (
-                angle >
-                config.MAX_CONNECTION_ANGLE_DEG
-            ) {
+            if (angle > config.MAX_CONNECTION_ANGLE_DEG) {
                 continue;
             }
 
@@ -270,16 +340,13 @@ function findFamiliarConnections(
         }
     }
 
-    const connections = new Map();
-
     const selected = new Map();
-
     let ambiguousEndpointCount = 0;
 
     const minScoreMargin = config.MIN_SCORE_MARGIN ?? FAMILIAR_PATH_CONFIG.MIN_SCORE_MARGIN;
 
-    //各端店の最適な接続候補を選択
-    for (const endpoint of endpoints) {
+    //最適な接続候補を選択
+    for (const endpoint of freeEndpoints) {
         const list = candidates.get(endpoint.id);
         if (!list || list.length === 0) {
             continue;
@@ -292,8 +359,11 @@ function findFamiliarConnections(
         //距離と角度から評価値を計算
         const ranked = list.map(candidates => ({
             ...candidates,
-            score: candidates.distance / (config.MAX_CONNECTION_DISTANCE_M || 1) +
-            candidates.angle / (config.MAX_CONNECTION_ANGLE_DEG || 1)
+            score: 
+            candidates.distance / 
+            (config.MAX_CONNECTION_DISTANCE_M || 1) +
+            candidates.angle / 
+            (config.MAX_CONNECTION_ANGLE_DEG || 1)
         })).sort((a, b) => a.score - b.score);
 
         const best = ranked[0];
@@ -317,7 +387,12 @@ function findFamiliarConnections(
             connections.set(id, candidate);
         }
     }
-    return{ connections, candidates, ambiguousEndpointCount };
+    return{ connections, 
+            candidates,
+            ambiguousEndpointCount,
+            confirmedConnectionCount: confirmedConnections.size / 2,
+            searchedEndpointCount: freeEndpoints.length,
+            comparedPairCount };
 }
 
 
@@ -358,9 +433,14 @@ function buildFamiliarPaths(
 
     const endpoints = getFamiliarEndpoints(segments);
 
+    const confirmedConnections = getConfirmedBridgeConnections(
+        segments, endpoints
+    );
+
     const connectionResult = findFamiliarConnections(
         endpoints,
-        config
+        config,
+        confirmedConnections
     );
 
     const connections = connectionResult.connections;
@@ -584,6 +664,12 @@ function buildFamiliarPaths(
         endpointCount: endpoints.length,
 
         connectionCount: connections.size / 2,
+
+        confirmedConnectionCount: connectionResult.confirmedConnectionCount,
+
+        searchedEndpointCount: connectionResult.searchedEndpointCount,
+
+        comparedPairCount: connectionResult.comparedPairCount,
 
         ambiguousEndpointCount:
             connectionResult.ambiguousEndpointCount,

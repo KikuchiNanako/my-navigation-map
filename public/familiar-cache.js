@@ -4,7 +4,7 @@ const FAMILIAR_CACHE_CONFIG = Object.freeze({
     DB_VERSION: 1,
     STORE_NAME: "familiarRoutes",
     CACHE_KEY: "latest",
-    ALGORITHM_VERSION: "1.0.2"
+    ALGORITHM_VERSION: "1.0.5"
 });
 
 let familiarCacheDBPromise = null;
@@ -118,7 +118,8 @@ async function saveFamiliarCache(
         sourceRevision,
         frequentSegments: appState.frequentSegments,
         bridgeSegments: appState.bridgeSegments,
-        frequentPoints: appState.frequentPoints
+        frequentPoints: appState.frequentPoints,
+        familiarPaths: appState.familiarPaths
     };
 
     const db = await openFamiliarCacheDB();
@@ -175,7 +176,8 @@ function isFamiliarCacheValid(
     if (
         !Array.isArray(cache.frequentSegments) ||
         !Array.isArray(cache.bridgeSegments) ||
-        !Array.isArray(cache.frequentPoints) 
+        !Array.isArray(cache.frequentPoints) || 
+        !Array.isArray(cache.familiarPaths)
     ) {
         return false;
     }
@@ -238,6 +240,13 @@ function updateFamiliarPaths() {
     appState.familiarPaths = result.paths;
 
     logMessage(`連続習熟経路：${appState.familiarPaths.length}本`);
+    logMessage(
+        `補完時の確定接続：${result.summary.confirmedConnectionCount}組、` +
+        `再探索対象：${result.summary.searchedEndpointCount}端点、` +
+        `比較：${result.summary.comparedPairCount}組`
+    );
+
+    logMessage(`最長連続経路：${result.summary.maxPathSegmentCount}線分`);
 }
 
 //保存済み習熟経路をappStateに復元
@@ -245,8 +254,9 @@ function restoreFamiliarCache(cache) {
     appState.frequentSegments = structuredClone(cache.frequentSegments);
     appState.bridgeSegments = structuredClone(cache.bridgeSegments);
     appState.frequentPoints = structuredClone(cache.frequentPoints);
+    appState.familiarPaths = structuredClone(cache.familiarPaths);
 
-    updateFamiliarPaths();
+    logMessage(`連続習熟経路：${appState.familiarPaths.length}本（キャッシュから復元）`);
 
     logMessage("保存済みの習熟経路を読み込みました");
 }

@@ -317,6 +317,8 @@ async function drawMap(matchingResults = []) {
     const STOKE_OPACITY = 0.85;
     const STOKE_WEIGHT = 5;
 
+    const drawGeometryKeys = new Set();
+
     let drawCount = 0;
     let matchedDrawCount = 0;
     let originalDrawCount = 0;
@@ -371,6 +373,19 @@ async function drawMap(matchingResults = []) {
                     skippedCount++;
                     continue;
                 }
+
+                const forwardKey = JSON.stringify(coordinates);
+
+                const reverseKey = JSON.stringify([...coordinates].reverse());
+
+                const geometryKey = forwardKey < reverseKey ? forwardKey : reverseKey;
+
+                if (drawGeometryKeys.has(geometryKey)) {
+                    skippedCount++;
+                    continue;
+                }
+
+                drawGeometryKeys.add(geometryKey);
 
                 //1経路につきひとつのpolyline
                 const polyline = new google.maps.Polyline({
