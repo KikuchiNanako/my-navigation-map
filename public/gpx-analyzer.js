@@ -812,7 +812,7 @@ function buildFamiliarBridges(segments, frequentPoints) {
                     ) > MAX_LATERAL_M) continue;
                     
                     //重複する範囲を取得
-                    const t1 = (p.x * ab.x + p.x * ab.y) / gap;
+                    const t1 = (p.x * ab.x + p.y * ab.y) / gap;
                     const t2 = (q.x * ab.x + q.y * ab.y) / gap;
 
                     const start = Math.max(0, Math.min(t1, t2));
