@@ -4,7 +4,7 @@ const FAMILIAR_CACHE_CONFIG = Object.freeze({
     DB_VERSION: 1,
     STORE_NAME: "familiarRoutes",
     CACHE_KEY: "latest",
-    ALGORITHM_VERSION: "1.1.3"
+    ALGORITHM_VERSION: "1.1.4"
 });
 
 let familiarCacheDBPromise = null;

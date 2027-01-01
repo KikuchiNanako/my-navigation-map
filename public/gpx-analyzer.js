@@ -655,12 +655,12 @@ function calculateFrequentPoints(trackGroups) {
  */
 function buildFamiliarBridges(segments, frequentPoints) {
     //補完条件
-    const MAX_GAP_M = 70;
+    const MAX_GAP_M = 130;
     const MIN_GAP_M = 5;
     const MAX_ANGLE_DEG = 25;
     const MAX_LATERAL_M = 7;
-    const CIRCLE_RADIUS_M = 30;
-    const CELL_SIZE_M = MAX_GAP_M
+    const CIRCLE_RADIUS_M = 100;
+    const CELL_SIZE_M = Math.max(MAX_GAP_M, CIRCLE_RADIUS_M);
 
     const bridges = [];
 
@@ -875,7 +875,9 @@ function buildFamiliarBridges(segments, frequentPoints) {
                     }
 
                     //横方向のずれを確認
-                    if ( lateralDistance(directionA, ab) > MAX_LATERAL_M || lateralDistance(directionB, ab) > MAX_LATERAL_M) {
+                    if ( 
+                        lateralDistance(ab, directionA) > MAX_LATERAL_M || 
+                        lateralDistance(ab, directionB) > MAX_LATERAL_M) {
                         continue;
                     }
 
