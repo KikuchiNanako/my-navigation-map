@@ -881,7 +881,8 @@ function buildFamiliarBridges(segments, frequentPoints) {
 
                     //通常線分でカバーされていない距離を確認
                     const uncoveredGap = getUncoveredGapLength(a, b, ab, gap);
-                    if (uncoveredGap < MIN_GAP_M) {
+
+                    if (uncoveredGap < Math.msx(MIN_GAP_M, gap * 0.5)) {
                         continue;
                     }
 
