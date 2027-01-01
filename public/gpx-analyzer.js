@@ -655,7 +655,7 @@ function calculateFrequentPoints(trackGroups) {
  */
 function buildFamiliarBridges(segments, frequentPoints) {
     //補完条件
-    const MAX_GAP_M = 70;
+    const MAX_GAP_M = 150;
     const MIN_GAP_M = 5;
     const MAX_ANGLE_DEG = 25;
     const MAX_LATERAL_M = 7;
