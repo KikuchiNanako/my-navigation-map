@@ -345,7 +345,7 @@ async function onPositionUpdate(position) {
     //GPS更新の確認用ログ
     logMessage(`GPS更新：制度${Math.round(position.coords.accuracy)}m`);
 
-    現在地マーカーを先に更新
+    //現在地マーカーを先に更新
     updateCurrentLocationMarker(currentLatLon, appState.lastHeading || 0);
 
 
