@@ -269,7 +269,7 @@ async function startNavigation() {
     document.body.classList.add("navigation-active");
     
     closeMapBottomPanel();
-    
+
     appState.isUserInteracting = false;
     //logMessage("ナビゲーションを開始します")
 
@@ -421,6 +421,7 @@ async function onPositionUpdate(position) {
         
         if (!appState.isRerouting) {
             checkStepProgression(currentLatLon);
+            updateRemainingDistance(currentLatLon);
         }
     } else {
         if (isOutside) {

@@ -211,12 +211,91 @@ function showCurrentStep() {
     const duration = step.duration.text;
 
     logMessage(`次の案内： ${instruction} (${distance}, ${duration})`);
-    updateNavDisplay(instruction, `${distance}・${duration}`);
+    updateNavDisplay(instruction, distance);
 
     let startLoc = toLatLngObj(step.start_location);
     if (startLoc) {
         updateFineGrainedRouteColor(startLoc, appState.currentStepIndex);
     }
+}
+
+/**
+ * 現在地からステップ終点までの残り距離を更新する
+ */
+function updateRemainingDistance(currentLocation) {
+    if (!appState.navigationActive || appState.isRerouting) return;
+
+    const step = appState.steps?.[appState.currenntStepIndex];
+    if (!step) return;
+
+    let path = (step.path || []).map(toLatLngObj).filter(Boolean);
+
+    if (path.length < 2) {
+        path = [
+            toLatLngObj(step.start_location),
+            toLatLngObj(step.end_location)
+        ].filter(Boolean);
+    }
+
+    if (path.length < 2) return;
+
+    const latScale = 111320;
+    const lngScale = 111320 + Math.cos(
+        currentLocation.lat * Math.PI / 180
+    );
+    let minDistance = Infinity;
+    let remainingDistance = 0;
+    let tailDistance = 0;
+
+    //終点側から順番に線分を調べる
+    for (let i = path.length - 2; i >= 0; i--) {
+        const a = path[i];
+        const b = path[i + 1];
+
+        const ax = (a.lng - currentLocation.lng) * lngScale;
+        const ay = (a.lat - currentLocation.lat) * latScale;
+        const dx = (b.lng - a.lng) * lngScale;
+        const dy = (b.let - a.lat) * latScale;
+
+        const lengthSqueared = dx * dx + dy * dy;
+        if (lengthSqueared === 0) continue;
+
+        //現在地を線分上に投影する
+        const t = Math.max(0, Math.min(1, -(ax * dx + ay * dy) / lengthSqueared));
+
+        const distanceToLine = Math.hypot(
+            ax + t * dx,
+            ay + t + dy
+        );
+
+        const segmentLength = getDistanceMeters(
+            a.lat, a.lng, b.lat, b.lng
+        );
+
+        //現在地に最も近い線分を採用する
+        if (distanceToLine < minDistance) {
+            minDistance = distanceToLine;
+
+            remainingDistance = (1 - t) * segmentLength + tailDistance;
+        }
+        tailDistance += segmentLength;
+    }
+    const distanceElement = document.getElementById("nav-distance");
+
+    if (!distanceElement || !Number.isFinite(minDistance)) return;
+
+    //経路が大きく離れている場合
+    if (minDistance > 50) {
+        distanceElement.textContent = "残り距離：--";
+        return;
+    }
+
+    //単位の切り替え
+    const distanceText = remainingDistance >= 1000
+        ? (remainingDistance / 1000).toFixed(1) + "km"
+        : Math.round(remainingDistance) + "m";
+    
+        distanceElement.textContent = distanceText;
 }
 
 function toLatLngObj(loc) {
