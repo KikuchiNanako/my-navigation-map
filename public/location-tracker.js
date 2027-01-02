@@ -345,6 +345,8 @@ async function onPositionUpdate(position) {
         lng: position.coords.longitude
     };
 
+    logMessage("GPS位置情報を受信しました");
+
     //GPS更新の確認用ログ
     logMessage(`GPS更新：制度${Math.round(position.coords.accuracy)}m`);
 

@@ -296,6 +296,8 @@ function updateRemainingDistance(currentLocation) {
         : Math.round(remainingDistance) + "m";
     
         distanceElement.textContent = distanceText;
+
+        logMessage(`残り距離を更新:${distanceText}`);
 }
 
 function toLatLngObj(loc) {
