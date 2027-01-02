@@ -5,6 +5,11 @@ let insideCount = 0;
 
 const REQUIRED_CONSECUTIVE = 3;
 
+function resetStableRouteStatus(initialIsOutside = null) {
+    stableOutside = initialIsOutside;
+    outsideCount = 0;
+    insideCount = 0;
+}
 function getStableRouteStatus(isOutside) {
     if (stableOutside === null) {
         stableOutside = isOutside;

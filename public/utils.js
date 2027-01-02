@@ -375,9 +375,9 @@ function updateNavDisplay(instruction, distance = "", bgColor = "#333") {
  * テキストで音声を読み上げる
  * @param {string} text 読み上げるテキスト
  */
-function speakText (text) {
+function speakText (text, force = false) {
    //よく通る区間では音声案内をしない
-   if (appState.guidancePaused) {
+   if (appState.guidancePaused && !force) {
       return;
    }
    
@@ -394,6 +394,14 @@ function speakText (text) {
    uttr.pitch = 1.0;
 
    window.speechSynthesis.speak(uttr);
+
+   uttr.onstart = () => {
+      logMessage(`音声案内開始：${text}`);
+   }
+
+   uttr.onerror = (event) => {
+      logMessage(`音声案内エラー：${event.error}`);
+   }
 }
 
 async function exportLocationLogs() {

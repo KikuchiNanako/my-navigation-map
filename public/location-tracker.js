@@ -1,3 +1,5 @@
+const { application } = require("express");
+
 /**
   * プレース名から座標を取得する
   * @param {string} PlaceName
@@ -277,7 +279,18 @@ async function startNavigation() {
     appState.isUserInteracting = false;
     //logMessage("ナビゲーションを開始します")
 
-    startStepNavigation(route.legs[0], isResuming);
+    //ナビ開始時の習熟経路内外判定
+    if (!appState.isRerouting) {
+        const hasLocation = Number.isFinite(appState.targetLat) && Number.isFinite(appState.targetLng);
+
+        appState.guidancePaused = hasLocation &&
+            !isOutsideRoute(appState.targetLat, appState.targetLng);
+
+        resetStableRouteStatus(
+            hasLocation ? !appState.guidancePaused: null
+        );
+    }
+    startStepNavigation(route.legs[0], isResuming, !appState.isRerouting);
 
     startLocationTracking();
         
@@ -426,7 +439,7 @@ async function onPositionUpdate(position) {
         updateFineGrainedRouteColor(currentLatLon, appState.currentStepIndex);
         
         logMessage(`リルート状態：${appState.isRerouting}`);
-        
+
         if (!appState.isRerouting) {
             checkStepProgression(currentLatLon);
             updateRemainingDistance(currentLatLon);

@@ -2,7 +2,7 @@
  * 経路ナビを開始・再開する
  * @param {object} leg - route.legs[0]
  */
-function startStepNavigation(leg, resume = false) {
+function startStepNavigation(leg, resume = false, force = false) {
     if (!leg || !leg.steps) {
         logMessage("ナビ開始エラー：leg情報が不足しています")
         return;
@@ -33,7 +33,7 @@ function startStepNavigation(leg, resume = false) {
     resumeAutoFollow();
 
     logMessage(`ナビ開始： ${appState.steps.length}ステップ`);
-    showCurrentStep();
+    showCurrentStep(true, force);
 }
 
 /**
@@ -186,7 +186,7 @@ function updateFineGrainedRouteColor(currentLocation, currentIdx) {
 /**
  * 現在のステップ情報をマップとログに表示
  */
-function showCurrentStep() {
+function showCurrentStep(announce = true, force = false) {
     if (!appState.navigationActive) {
         return;
     }
@@ -212,6 +212,9 @@ function showCurrentStep() {
 
     logMessage(`次の案内： ${instruction} (${distance}, ${duration})`);
     updateNavDisplay(instruction, distance);
+
+    //音声案内
+    if (announce && instruction) { speakText(instruction, force); }
 
     let startLoc = toLatLngObj(step.start_location);
     if (startLoc) {
@@ -416,7 +419,7 @@ function skipToNearestStep(currentLocation) {
         if (minDistance < SNAP_THRESHOLD_M && closestStepIndex > appState.currentStepIndex && minDistance < distanceFromCurrentStepLine) {
             logMessage(`ルート復帰検知：現在のステップから離れたため、案内をスキップします`);
             appState.currentStepIndex = closestStepIndex;
-            showCurrentStep();
+            showCurrentStep(false);
 
             updateFineGrainedRouteColor(currentLocation, appState.currentStepIndex);
             updateRemainingDistance(currentLocation);
