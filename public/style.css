@@ -246,3 +246,17 @@ body.navigation-active #nav-distance {
     color: #666;
     cursor: pointer;
 }
+
+/*到着予定時刻*/
+#nav-arrival {
+    margin-top: 10px;
+    padding-top: 8px;
+    border-top: 1px solid(255, 255, 255, 0.3);
+    font-size: 18px;
+    font-weight: bold;
+    text-align: right;
+}
+
+#nav-arrival:empty{
+    display: none;
+}

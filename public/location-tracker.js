@@ -263,6 +263,10 @@ async function startNavigation() {
     const isResuming = (appState.currentStepIndex > 0);
     logMessage(isResuming ? "ナビゲーションを再開します" : "ナビゲーションを開始します");
 
+    //ナビ開始時・リルート時の予定時刻を更新
+    if (!appState.currentTrackId || appState.isRerouting) {
+        updateArrivalTime(route);
+    }
     //走行IDがまだない場合だけ新しく作る
     if (!appState.currentTrackId) {
         appState.currentTrackId = crypto.randomUUID();
@@ -348,6 +352,9 @@ function finishCurrentTrack() {
     if (finishedTrackId) {
         logMessage(`走行履歴を終了しました：${finishedTrackId}`);
     }
+
+    //走行修了時は到着予定時刻を消す
+    updateArrivalTime(null);
 }
 
 /**

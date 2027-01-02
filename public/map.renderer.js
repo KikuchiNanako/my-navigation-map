@@ -511,6 +511,7 @@ async function displayRoute(origin, destination){
     const currentMap = appState.map;
     clearAlternativePolylines();
     clearRoutePolylines();
+    updateArrivalTime(null);
     
     appState.navigationActive = false;
     
@@ -687,6 +688,44 @@ function renderRouteStepsList(routeIndex) {
     }
 }
 
+/**
+ * 到着予定時刻を表示する
+ */
+function updateArrivalTime(route) {
+    const arrivalElement = document.getElementById("nav-arrival");
+    if (!arrivalElement) return;
+
+    if (!route?.legs?.length) {
+        arrivalElement.textContent = "";
+        return;
+    }
+
+    //経路全体の所要時間（秒）
+    const durationSeconds = route.legs.reduce(
+        (total, legs) => total + (leg.duration?.value || 0),
+        0
+    );
+
+    const now = new Date();
+
+    //現在時刻に所要時間を加算
+    const arrivalTime = new Date(
+        now.getTime() + durationSeconds * 1000
+    );
+
+    const timeText = arrivalTime.toLocaleTimeString("ja-JP", {
+        hour: "2-digit",
+        minute: "2-digit",
+        hourCycle: "h23"
+    });
+
+    const dateText = 
+        arrivalTime.toDateString() !== now.toDateString()
+        ? `${arrivalTime.getMonth() + 1}/${arrivalTime.getDate()}`
+        : "";
+    
+    arrivalElement.textContent = `到着予定 ${dateText}${timeText}`;
+}
 
 /**
  * ルート情報をUIに更新する共通処理
@@ -704,12 +743,13 @@ function updateRouteInfoUI(index) {
     const distanceText = leg.distance.text;
     const durationText = leg.duration.text;
 
-    
     updateNavDisplay(
         `<span style="font-size: 22px; color: #ffffff; font-weight: bold; display: block; margin-bottom: 5px;"> 目的地： ${destinationPlace}</span>`,
         `<span style="font-size: 18px; color: #ffffff; font-weight: bold; display: block;">総距離 ${distanceText} / 所要時間 ${durationText}</span>`,
         "#2c3e50"
     );
+
+    updateArrivalTime(route);
 }
 
 
