@@ -1,5 +1,3 @@
-const { application } = require("express");
-
 /**
  * 経路ナビを開始・再開する
  * @param {object} leg - route.legs[0]
@@ -228,7 +226,7 @@ function updateRemainingDistance(currentLocation) {
     logMessage("残りの距離を計算を開始");
     if (!appState.navigationActive || appState.isRerouting) return;
 
-    const step = appState.steps?.[appState.currenntStepIndex];
+    const step = appState.steps?.[appState.currentStepIndex];
     if (!step) return;
 
     let path = (step.path || []).map(toLatLngObj).filter(Boolean);
@@ -243,7 +241,7 @@ function updateRemainingDistance(currentLocation) {
     if (path.length < 2) return;
 
     const latScale = 111320;
-    const lngScale = 111320 + Math.cos(
+    const lngScale = 111320 * Math.cos(
         currentLocation.lat * Math.PI / 180
     );
     let minDistance = Infinity;
@@ -258,7 +256,7 @@ function updateRemainingDistance(currentLocation) {
         const ax = (a.lng - currentLocation.lng) * lngScale;
         const ay = (a.lat - currentLocation.lat) * latScale;
         const dx = (b.lng - a.lng) * lngScale;
-        const dy = (b.let - a.lat) * latScale;
+        const dy = (b.lat - a.lat) * latScale;
 
         const lengthSqueared = dx * dx + dy * dy;
         if (lengthSqueared === 0) continue;
@@ -268,7 +266,7 @@ function updateRemainingDistance(currentLocation) {
 
         const distanceToLine = Math.hypot(
             ax + t * dx,
-            ay + t + dy
+            ay + t * dy
         );
 
         const segmentLength = getDistanceMeters(
