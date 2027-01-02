@@ -702,7 +702,7 @@ function updateArrivalTime(route) {
 
     //経路全体の所要時間（秒）
     const durationSeconds = route.legs.reduce(
-        (total, legs) => total + (leg.duration?.value || 0),
+        (total, leg) => total + (leg.duration?.value || 0),
         0
     );
 
