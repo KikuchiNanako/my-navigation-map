@@ -219,3 +219,30 @@ body.navigation-active #navControls{
 body.navigation-active #nav-distance {
     font-size: clamp(24px, 5vw, 36px);
 }
+
+/*地図タップ時の情報パネル*/
+#map-bottom-panel{
+    position: relative;
+    background: #fff;
+    padding: 14px;
+    border-radius: 12px;
+}
+
+#bottom-panel-address{
+    padding-right: 44px;
+    margin-bottom: 10px;
+}
+
+/*情報パネルを閉じるボタン*/
+.map-panel-close{
+    position: absolute;
+    top: 4px;
+    right: 4px;
+    width: 44px;
+    height: 44px;
+    background: none;
+    border: none;
+    font-size: 24px;
+    color: #666;
+    cursor: pointer;
+}

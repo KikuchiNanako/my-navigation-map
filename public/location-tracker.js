@@ -267,6 +267,9 @@ async function startNavigation() {
 
     appState.navigationActive = true;
     document.body.classList.add("navigation-active");
+    
+    closeMapBottomPanel();
+    
     appState.isUserInteracting = false;
     //logMessage("ナビゲーションを開始します")
 

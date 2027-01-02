@@ -41,6 +41,11 @@ async function initMap() {
 
     //マップクリックイベントの設定
     mapInstance.addListener("click", async (e) => {
+        //google標準の吹き出しを抑制
+        if (e.placeId) {
+            e.stop();
+        }
+        
         const panel = document.getElementById("map-bottom-panel");
 
         //前回の仮マーカーを削除
@@ -62,8 +67,12 @@ async function initMap() {
             icon: "http://maps.google.co.jp/mapfiles/ms/icons/red-dot.png"
         });
 
+        const selectedMarker = appState.tempMarker;
+
         const geocoder = new google.maps.Geocoder();
         geocoder.geocode({ location: e.latLng }, (results, status) => {
+            if (appState.tempMarker !== selectedMarker) return;
+
             let addressText = "選択した位置";
             if (status === google.maps.GeocoderStatus.OK && results && results.length > 0) {
                 addressText = results[0].formatted_address.replace(/^日本、/, '');
@@ -130,6 +139,25 @@ async function initMap() {
 
     if (segmentsToDraw.length > 0) {
         await drawMap();
+    }
+}
+
+//地図タップ時の情報パネルを閉じる
+function closeMapBottomPanel() {
+    const panel = document.getElementById("map-bottom-panel");
+
+    if (panel) {
+        panel.style.display = "none";
+    }
+
+    if (appState.tempMarker) {
+        appState.tempMarker.setMap(null);
+        appState.tempMarker = null;
+    }
+
+    if (window.currentInfoWindow) {
+        window.currentInfoWindow.close();
+        window.currentInfoWindow = null;
     }
 }
 
