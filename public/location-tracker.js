@@ -199,8 +199,12 @@ function startLocationTracking() {
     }
 
     appState.watchId = navigator.geolocation.watchPosition(
-        onPositionUpdate,
-
+        (position) => {
+            onPositionUpdate(position).catch(error => {
+                logMessage("現在地更新エラー：${error.message");
+                console.error(error);
+            });
+        },
         (error) => {
             logMessage(`位置情報監視エラー: ${error.message}`);
         },
@@ -420,6 +424,8 @@ async function onPositionUpdate(position) {
         skipToNearestStep(currentLatLon);
 
         updateFineGrainedRouteColor(currentLatLon, appState.currentStepIndex);
+        
+        logMessage(`リルート状態：${appState.isRerouting}`);
         
         if (!appState.isRerouting) {
             checkStepProgression(currentLatLon);

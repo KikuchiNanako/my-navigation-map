@@ -1,3 +1,5 @@
+const { application } = require("express");
+
 /**
  * 経路ナビを開始・再開する
  * @param {object} leg - route.legs[0]
@@ -223,6 +225,7 @@ function showCurrentStep() {
  * 現在地からステップ終点までの残り距離を更新する
  */
 function updateRemainingDistance(currentLocation) {
+    logMessage("残りの距離を計算を開始");
     if (!appState.navigationActive || appState.isRerouting) return;
 
     const step = appState.steps?.[appState.currenntStepIndex];
