@@ -1,5 +1,3 @@
-const { application } = require("express");
-
 /**
   * プレース名から座標を取得する
   * @param {string} PlaceName
@@ -203,7 +201,7 @@ function startLocationTracking() {
     appState.watchId = navigator.geolocation.watchPosition(
         (position) => {
             onPositionUpdate(position).catch(error => {
-                logMessage("現在地更新エラー：${error.message");
+                logMessage(`現在地更新エラー：${error.message}`);
                 console.error(error);
             });
         },
