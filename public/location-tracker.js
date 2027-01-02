@@ -342,8 +342,22 @@ async function onPositionUpdate(position) {
         lng: position.coords.longitude
     };
 
+    //GPS更新の確認用ログ
+    logMessage(`GPS更新：制度${Math.round(position.coords.accuracy)}m`);
+
+    現在地マーカーを先に更新
+    updateCurrentLocationMarker(currentLatLon, appState.lastHeading || 0);
+
+
     if (appState.navigationActive && appState.currentTrackId) {
-        await savePointToDB(currentLatLon.lat, currentLatLon.lng, appState.currentTrackId);
+        savePointToDB(
+            currentLatLon.lat,
+            currentLatLon.lng,
+            appState.currentTrackId
+        ).catch(error => {
+            console.error("GPS保存エラー", error);
+            logMessage(`GPS保存エラー」${error.message}`);
+        });
     }
 
     //GPSの位置から一時的な判定を取得
@@ -395,7 +409,7 @@ async function onPositionUpdate(position) {
     }
 
     //判定結果に応じて色を決める
-    updateCurrentLocationMarker(currentLatLon, 0, isOutside);
+    //updateCurrentLocationMarker(currentLatLon, 0, isOutside);
 
     if (appState.navigationActive) {
         skipToNearestStep(currentLatLon);
@@ -423,6 +437,8 @@ async function onPositionUpdate(position) {
  * 位置と向きを毎フレーム滑らかに近づけるアニメーションループ
  */
 function animateMarker() {
+    appState.markerAnimationId = null;
+
     if (!appState.currentLocationMarker || appState.targetLat === null || appState.targetLng === null) {
         appState.markerAnimationId = null;
         return;
@@ -523,7 +539,7 @@ function updateCurrentLocationMarker(currentLatLon, heading = 0, isOutside = fal
     } 
 
     //アニメーションが動いていなければ起動
-    if (!appState.markerAnimationId) {
+    if (appState.markerAnimationId === null) {
         appState.markerAnimationId = requestAnimationFrame(animateMarker);
     }    
     
